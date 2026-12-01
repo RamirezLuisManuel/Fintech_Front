@@ -394,6 +394,52 @@ class ApiService {
     }
   }
 
+  /// Valida si la CURP y/o RFC ya están registrados en la base de datos (Paso 1 de registro)
+  static Future<ApiResult<Map<String, bool>>> validarIdentidadRegistro({
+    String? curp,
+    String? rfc,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$apiBaseUrl/auth/validar-identidad'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              if (curp != null && curp.trim().isNotEmpty) 'curp': curp.trim().toUpperCase(),
+              if (rfc != null && rfc.trim().isNotEmpty) 'rfc': rfc.trim().toUpperCase(),
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      final body = _safeDecode(response.body);
+      final rawData = body['data'] as Map<String, dynamic>? ?? {};
+      final resultMap = <String, bool>{
+        'curpRegistrada': rawData['curpRegistrada'] == true,
+        'rfcRegistrado': rawData['rfcRegistrado'] == true,
+      };
+      if (response.statusCode == 200 && body['codigo'] == 0) {
+        return ApiResult(
+          success: true,
+          message: (body['mensaje'] ?? 'Identidad disponible').toString(),
+          data: resultMap,
+          statusCode: response.statusCode,
+        );
+      }
+      return ApiResult(
+        success: false,
+        message: _extractErrorMessage(body, response.statusCode),
+        data: resultMap,
+        statusCode: response.statusCode,
+      );
+    } catch (_) {
+      return ApiResult(
+        success: false,
+        message: connectionErrorMessage,
+        statusCode: 503,
+      );
+    }
+  }
+
   /// Envía código de 6 dígitos vía Brevo para validar que el correo electrónico existe
   static Future<ApiResult<String>> enviarCodigoVerificacionCorreo(String correo) async {
     try {
@@ -895,6 +941,90 @@ class ApiService {
         return ApiResult(
           success: true,
           message: (body['mensaje'] ?? 'Contraseña actualizada exitosamente').toString(),
+        );
+      }
+      return ApiResult(
+        success: false,
+        message: _extractErrorMessage(body, response.statusCode),
+        statusCode: response.statusCode,
+      );
+    } catch (_) {
+      return ApiResult(
+        success: false,
+        message: connectionErrorMessage,
+        statusCode: 503,
+      );
+    }
+  }
+
+  /// Crea una nueva cuenta / tarjeta digital para el cliente autenticado (saldo inicial $0.00)
+  static Future<ApiResult<CuentaModel>> crearCuenta() async {
+    try {
+      final headers = await _buildAuthHeaders();
+      final response = await http
+          .post(Uri.parse('$apiBaseUrl/cuentas'), headers: headers)
+          .timeout(const Duration(seconds: 20));
+
+      if (await _checkSessionDisplaced(response)) {
+        return ApiResult(
+          success: false,
+          message: 'Sesión finalizada en otro dispositivo.',
+          statusCode: 401,
+          sessionDisplaced: true,
+        );
+      }
+
+      final body = _safeDecode(response.body);
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          body['codigo'] == 0 &&
+          body['data'] != null) {
+        return ApiResult(
+          success: true,
+          message: (body['mensaje'] ?? 'Tarjeta creada exitosamente').toString(),
+          data: CuentaModel.fromJson(body['data'] as Map<String, dynamic>),
+          statusCode: response.statusCode,
+        );
+      }
+      return ApiResult(
+        success: false,
+        message: _extractErrorMessage(body, response.statusCode),
+        statusCode: response.statusCode,
+      );
+    } catch (_) {
+      return ApiResult(
+        success: false,
+        message: connectionErrorMessage,
+        statusCode: 503,
+      );
+    }
+  }
+
+  /// Da de baja lógica una cuenta / tarjeta (requiere saldo $0.00 y tener al menos otra cuenta activa)
+  static Future<ApiResult<String>> darDeBajaCuenta(String numeroCuenta) async {
+    try {
+      final headers = await _buildAuthHeaders();
+      final response = await http
+          .patch(
+            Uri.parse('$apiBaseUrl/cuentas/baja'),
+            headers: headers,
+            body: jsonEncode({'numeroCuenta': numeroCuenta.trim()}),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (await _checkSessionDisplaced(response)) {
+        return ApiResult(
+          success: false,
+          message: 'Sesión finalizada en otro dispositivo.',
+          statusCode: 401,
+          sessionDisplaced: true,
+        );
+      }
+
+      final body = _safeDecode(response.body);
+      if (response.statusCode == 200 && body['codigo'] == 0) {
+        return ApiResult(
+          success: true,
+          message: (body['mensaje'] ?? 'Tarjeta dada de baja correctamente.').toString(),
         );
       }
       return ApiResult(

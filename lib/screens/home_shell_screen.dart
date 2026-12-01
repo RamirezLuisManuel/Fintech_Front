@@ -9,6 +9,8 @@ import '../services/api_service.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/security_validators.dart';
 import '../utils/session_close_handler.dart';
+import 'card_detail_screen.dart';
+import 'create_card_screen.dart';
 import 'login_screen.dart';
 import 'product_detail_screen.dart';
 import 'purchase_dialog.dart';
@@ -41,7 +43,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
   bool _onlySuccessfulPurchases = true;
 
   Timer? _sessionWatchdogTimer;
-  bool _showCardCredentials = false;
+  String? _preferredAccountForPurchase;
 
   // Bloqueo con PIN de seguridad para acceder a Seguridad y Perfil
   bool _profileSecurityUnlocked = false;
@@ -310,7 +312,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
       );
       return;
     }
-    final cuentas = _profile?.cuentas ?? [];
+    final cuentas = _orderedCuentasForPurchase();
     if (cuentas.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -335,13 +337,68 @@ class _HomeShellScreenState extends State<HomeShellScreen>
     );
   }
 
+  List<CuentaModel> _orderedCuentasForPurchase() {
+    final active = (_profile?.cuentas ?? []).where((c) => c.activo).toList();
+    if (_preferredAccountForPurchase == null || active.length <= 1) return active;
+    final idx = active.indexWhere((c) => c.numeroCuenta == _preferredAccountForPurchase);
+    if (idx <= 0) return active;
+    final reordered = [...active];
+    final chosen = reordered.removeAt(idx);
+    reordered.insert(0, chosen);
+    return reordered;
+  }
+
+  Future<void> _openCreateCardScreen() async {
+    ApiService.recordUserActivity();
+    final activeCount = (_profile?.cuentas ?? []).where((c) => c.activo).length;
+    final holder = (_profile?.nombreCompleto ?? 'Cliente Fintech').trim();
+    final created = await Navigator.of(context).push<CuentaModel>(
+      MaterialPageRoute(
+        builder: (_) => CreateCardScreen(
+          holderName: holder.isNotEmpty ? holder : 'Cliente Fintech',
+          nextCardNumber: activeCount + 1,
+        ),
+      ),
+    );
+    if (created != null && mounted) {
+      await _fetchProfile();
+    }
+  }
+
+  Future<void> _openCardDetailScreen(CuentaModel cuenta, int cardIndex) async {
+    ApiService.recordUserActivity();
+    final activeCount = (_profile?.cuentas ?? []).where((c) => c.activo).length;
+    final holder = (_profile?.nombreCompleto ?? 'Cliente Fintech').trim();
+    final result = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => CardDetailScreen(
+          cuenta: cuenta,
+          cardIndex: cardIndex,
+          holderName: holder.isNotEmpty ? holder : 'Cliente Fintech',
+          allTransactions: _transactions,
+          totalActiveCards: activeCount,
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result == 'refresh') {
+      await _loadAllData();
+    } else if (result.startsWith('pay:')) {
+      final numCuenta = result.substring(4);
+      setState(() {
+        _preferredAccountForPurchase = numCuenta;
+        _selectedIndex = 1;
+      });
+    }
+  }
+
   void _showProductDetailSheet(GestoPagoProductModel product) {
     ApiService.recordUserActivity();
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ProductDetailScreen(
           product: product,
-          cuentas: _profile?.cuentas ?? [],
+          cuentas: _orderedCuentasForPurchase(),
           onPurchaseCompleted: () {
             _fetchProfile();
             _fetchHistory();
@@ -740,9 +797,10 @@ class _HomeShellScreenState extends State<HomeShellScreen>
     if (_loadingProfile) {
       return const Center(child: CircularProgressIndicator());
     }
-    final cuenta =
-        (_profile?.cuentas.isNotEmpty ?? false) ? _profile!.cuentas.first : null;
-    final recentSuccess = _transactions.where((t) => t.isSucceeded).take(4).toList();
+    final activeCuentas = (_profile?.cuentas ?? []).where((c) => c.activo).toList();
+    final totalDisponible = activeCuentas.fold<double>(0.0, (sum, c) => sum + c.saldoDisponible);
+    final totalContable = activeCuentas.fold<double>(0.0, (sum, c) => sum + c.saldo);
+    final totalRetenido = activeCuentas.fold<double>(0.0, (sum, c) => sum + c.saldoRetenido);
 
     return RefreshIndicator(
       onRefresh: _loadAllData,
@@ -755,7 +813,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Tarjeta Bancaria Digital (Resumen Ejecutivo)
+                // Resumen Consolidado (sin exponer número de cuenta ni compras individuales)
                 Container(
                   padding: const EdgeInsets.all(28),
                   decoration: BoxDecoration(
@@ -797,11 +855,11 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Cuenta Digital Activa • ${cuenta?.numeroCuenta ?? "Sin cuenta"}',
+                                '${activeCuentas.length} ${activeCuentas.length == 1 ? "Tarjeta Digital Activa" : "Tarjetas Digitales Activas"} • Selecciona una tarjeta para ver su detalle',
                                 style: TextStyle(
                                   color: Colors.white.withValues(alpha: 0.72),
                                   fontSize: 13,
-                                  letterSpacing: 0.6,
+                                  letterSpacing: 0.3,
                                 ),
                               ),
                             ],
@@ -839,7 +897,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                       ),
                       const SizedBox(height: 26),
                       const Text(
-                        'SALDO DISPONIBLE PARA COMPRAS',
+                        'SALDO TOTAL CONSOLIDADO',
                         style: TextStyle(
                           color: Color(0xFF94A3B8),
                           fontSize: 11,
@@ -849,7 +907,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        CurrencyFormatter.format(cuenta?.saldoDisponible ?? 0.0, withMxn: true),
+                        CurrencyFormatter.format(totalDisponible, withMxn: true),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 34,
@@ -864,22 +922,23 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                         children: [
                           _balanceMiniPill(
                             'Saldo Total Contable',
-                            CurrencyFormatter.format(cuenta?.saldo ?? 0.0),
+                            CurrencyFormatter.format(totalContable),
                           ),
                           _balanceMiniPill(
                             'En Retención GestoPago',
-                            CurrencyFormatter.format(cuenta?.saldoRetenido ?? 0.0),
+                            CurrencyFormatter.format(totalRetenido),
                           ),
                           _balanceMiniPill(
-                            'Catálogo Disponible',
-                            '${_products.length} Productos',
+                            'Tarjetas Activas',
+                            '${activeCuentas.length} de 5',
                           ),
                         ],
                       ),
                     ],
                   ),
                 ),
-                _buildVirtualCardSection(cuenta),
+                const SizedBox(height: 28),
+                _buildMyCardsSection(activeCuentas),
                 const SizedBox(height: 32),
                 const Text(
                   'Accesos Rápidos al Catálogo GestoPago',
@@ -956,57 +1015,6 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                     );
                   },
                 ),
-                const SizedBox(height: 30),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Últimas Compras Exitosas',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => setState(() => _selectedIndex = 2),
-                      icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                      label: const Text('Ver todo el historial'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                if (recentSuccess.isEmpty)
-                  Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          const Icon(Icons.shopping_bag_outlined,
-                              size: 44, color: Color(0xFF94A3B8)),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Aún no tienes compras registradas.',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF475569),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          FilledButton.tonalIcon(
-                            onPressed: () => setState(() => _selectedIndex = 1),
-                            icon: const Icon(Icons.storefront_rounded),
-                            label: const Text('Explorar Catálogo de Productos'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  ...recentSuccess.map(_buildTransactionTile),
               ],
             ),
           ),
@@ -1015,361 +1023,215 @@ class _HomeShellScreenState extends State<HomeShellScreen>
     );
   }
 
-  Widget _buildVirtualCardSection(CuentaModel? cuenta) {
-    final numCuenta = cuenta?.numeroCuenta ?? '0000000000';
-    final paddedAccount = numCuenta.padLeft(10, '0');
-    final cardFormatted =
-        '4152 89${paddedAccount.substring(0, 2)} ${paddedAccount.substring(2, 6)} ${paddedAccount.substring(6)}';
-    final last4 = numCuenta.length >= 4
-        ? numCuenta.substring(numCuenta.length - 4)
-        : '0000';
-    final displayedCardNum =
-        _showCardCredentials ? cardFormatted : '••••  ••••  ••••  $last4';
-    final rawHolder = (_profile?.nombreCompleto ?? '').trim();
-    final cardHolder =
-        (rawHolder.isNotEmpty ? rawHolder : 'CLIENTE FINTECH').toUpperCase();
-
-    return Container(
-      margin: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 10,
-            children: [
-              const Row(
-                mainAxisSize: MainAxisSize.min,
+  Widget _buildMyCardsSection(List<CuentaModel> cuentas) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 10,
+          children: [
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mis Tarjetas',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Selecciona una tarjeta para ver su número de cuenta y compras.',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+            FilledButton.icon(
+              onPressed: cuentas.length >= 5 ? null : _openCreateCardScreen,
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0F172A),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              icon: const Icon(Icons.add_card_rounded, size: 18),
+              label: Text(
+                cuentas.length >= 5 ? 'Límite alcanzado (5)' : '+ Nueva Tarjeta',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (cuentas.isEmpty)
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
                 children: [
-                  Icon(Icons.credit_card_rounded, color: Color(0xFF0F172A), size: 22),
-                  SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      'Tarjeta Digital Débito',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
+                  const Icon(Icons.credit_card_off_outlined, size: 42, color: Color(0xFF94A3B8)),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Aún no tienes tarjetas activas.',
+                    style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _openCreateCardScreen,
+                    icon: const Icon(Icons.add_card_rounded),
+                    label: const Text('Crear mi primera tarjeta'),
                   ),
                 ],
               ),
-              FilledButton.icon(
-                onPressed: () {
-                  setState(() => _showCardCredentials = !_showCardCredentials);
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: _showCardCredentials
-                      ? const Color(0xFF0F766E)
-                      : const Color(0xFF0F172A),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: Icon(
-                  _showCardCredentials
-                      ? Icons.visibility_off_rounded
-                      : Icons.visibility_rounded,
-                  size: 18,
-                ),
-                label: Text(
-                  _showCardCredentials ? 'Ocultar Tarjeta' : 'Ver Número',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 228),
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
-                  gradient: const LinearGradient(
-                    colors: [
-                      Color(0xFF0F172A),
-                      Color(0xFF1E3A5F),
-                      Color(0xFF091322),
-                    ],
-                    stops: [0.0, 0.55, 1.0],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.34),
-                      blurRadius: 24,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    width: 1.2,
-                  ),
-                ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned(
-                      right: -36,
-                      top: -36,
-                      child: IgnorePointer(
-                        child: Container(
-                          width: 170,
-                          height: 170,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                const Color(0xFF38BDF8).withValues(alpha: 0.14),
-                                Colors.transparent,
-                              ],
-                            ),
+            ),
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 900
+                  ? 3
+                  : (constraints.maxWidth >= 560 ? 2 : 1);
+              const spacing = 14.0;
+              final rows = <Widget>[];
+              for (int i = 0; i < cuentas.length; i += cols) {
+                final slice = cuentas.skip(i).take(cols).toList();
+                rows.add(
+                  Row(
+                    children: [
+                      for (int j = 0; j < slice.length; j++) ...[
+                        if (j > 0) const SizedBox(width: spacing),
+                        Expanded(
+                          child: _buildSelectableCardTile(
+                            slice[j],
+                            i + j + 1,
                           ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: -24,
-                      bottom: -42,
-                      child: IgnorePointer(
-                        child: Container(
-                          width: 150,
-                          height: 150,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white.withValues(alpha: 0.03),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 44,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(7),
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFFFDE68A),
-                                        Color(0xFFD4AF37),
-                                        Color(0xFFA16207),
-                                      ],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
-                                    border: Border.all(
-                                      color: const Color(0xFF854D0E),
-                                      width: 0.8,
-                                    ),
-                                  ),
-                                  child: IgnorePointer(
-                                    child: SizedBox(
-                                      width: 44,
-                                      height: 32,
-                                      child: CustomPaint(
-                                        size: const Size(44, 32),
-                                        painter: const _ChipCircuitsPainter(),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Icon(
-                                  Icons.contactless_rounded,
-                                  color: Colors.white.withValues(alpha: 0.78),
-                                  size: 24,
-                                ),
-                              ],
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.14),
-                                ),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'GestoPago',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14,
-                                      letterSpacing: 0.6,
-                                    ),
-                                  ),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    '• DÉBITO',
-                                    style: TextStyle(
-                                      color: Color(0xFF38BDF8),
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 10.5,
-                                      letterSpacing: 0.9,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 28),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  displayedCardNum,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20.5,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: _showCardCredentials ? 2.4 : 2.8,
-                                    fontFamily: 'monospace',
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (_showCardCredentials) ...[
-                              const SizedBox(width: 8),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.copy_rounded,
-                                  color: Color(0xFF5EEAD4),
-                                  size: 18,
-                                ),
-                                tooltip: 'Copiar número de tarjeta',
-                                onPressed: () {
-                                  Clipboard.setData(
-                                    ClipboardData(text: cardFormatted.replaceAll(' ', '')),
-                                  );
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Número de tarjeta virtual copiado'),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 26),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'TITULAR',
-                                    style: TextStyle(
-                                      color: Color(0xFF94A3B8),
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 1.1,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    cardHolder,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.9,
-                                      height: 1.25,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 20),
-                            const Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  'VENCE',
-                                  style: TextStyle(
-                                    color: Color(0xFF94A3B8),
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 1.1,
-                                  ),
-                                ),
-                                SizedBox(height: 4),
-                                Text(
-                                  '11/29',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 1.1,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
                         ),
                       ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+                      if (slice.length < cols)
+                        for (int k = 0; k < cols - slice.length; k++) ...[
+                          const SizedBox(width: spacing),
+                          const Expanded(child: SizedBox.shrink()),
+                        ],
+                    ],
+                  ),
+                );
+                if (i + cols < cuentas.length) {
+                  rows.add(const SizedBox(height: spacing));
+                }
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: rows,
+              );
+            },
           ),
-          const SizedBox(height: 12),
-          Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+      ],
+    );
+  }
+
+  Widget _buildSelectableCardTile(CuentaModel cuenta, int cardIndex) {
+    final cleanNum = cuenta.numeroCuenta.trim();
+    final last4 = cleanNum.length >= 4
+        ? cleanNum.substring(cleanNum.length - 4)
+        : cleanNum;
+    final gradientColors = cardIndex.isOdd
+        ? const [Color(0xFF0F172A), Color(0xFF1E3A8A)]
+        : const [Color(0xFF064E3B), Color(0xFF0F766E)];
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => _openCardDetailScreen(cuenta, cardIndex),
+      child: Ink(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: gradientColors,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: 0.14),
+              blurRadius: 16,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Icon(Icons.shield_rounded, size: 14, color: Color(0xFF0F766E)),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    _showCardCredentials
-                        ? 'Número de tarjeta visible. No lo compartas con nadie.'
-                        : 'Datos de tarjeta protegidos. Pulsa "Ver Número" para visualizarla.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w500,
+                Text(
+                  'Tarjeta Digital #$cardIndex',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'ACTIVA',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
                     ),
                   ),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            Text(
+              '•••• $last4',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 15,
+                letterSpacing: 2.2,
+                fontFamily: 'monospace',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              CurrencyFormatter.format(cuenta.saldoDisponible, withMxn: true),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Ver cuenta y compras',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 16),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2669,26 +2531,5 @@ class _HomeShellScreenState extends State<HomeShellScreen>
   }
 }
 
-class _ChipCircuitsPainter extends CustomPainter {
-  const _ChipCircuitsPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF785203)
-      ..strokeWidth = 1.0
-      ..style = PaintingStyle.stroke;
-
-    canvas.drawLine(Offset(size.width * 0.35, 0), Offset(size.width * 0.35, size.height), paint);
-    canvas.drawLine(Offset(size.width * 0.65, 0), Offset(size.width * 0.65, size.height), paint);
-    canvas.drawLine(Offset(0, size.height * 0.5), Offset(size.width, size.height * 0.5), paint);
-  }
-
-  @override
-  bool? hitTest(Offset position) => false;
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
 
 

@@ -33,6 +33,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _rfcFocus = FocusNode();
   String _sexo = 'M';
   final String _estadoCivil = 'Soltero';
+  String? _curpDuplicateError;
+  String? _rfcDuplicateError;
+  bool _validatingIdentity = false;
 
   // Selector desplegable de fecha (Año, Mes, Día)
   int _selectedYear = 2000;
@@ -281,7 +284,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return DateTime(year, month + 1, 0).day;
   }
 
-  void _advanceToStep2() {
+  Future<void> _checkCurpAvailability(String raw) async {
+    final curp = raw.trim().toUpperCase();
+    if (_curpDuplicateError != null) {
+      setState(() => _curpDuplicateError = null);
+    }
+    if (curp.length != 18 || SecurityValidators.validateCurp(curp) != null) return;
+    final res = await ApiService.validarIdentidadRegistro(curp: curp);
+    if (!mounted || _curpCtrl.text.trim().toUpperCase() != curp) return;
+    final exists = res.data?['curpRegistrada'] == true;
+    setState(() {
+      _curpDuplicateError = exists ? '• Esta CURP ya se encuentra registrada.' : null;
+    });
+  }
+
+  Future<void> _checkRfcAvailability(String raw) async {
+    final rfc = raw.trim().toUpperCase();
+    if (_rfcDuplicateError != null) {
+      setState(() => _rfcDuplicateError = null);
+    }
+    if (rfc.length != 13 || SecurityValidators.validateRfc(rfc) != null) return;
+    final res = await ApiService.validarIdentidadRegistro(rfc: rfc);
+    if (!mounted || _rfcCtrl.text.trim().toUpperCase() != rfc) return;
+    final exists = res.data?['rfcRegistrado'] == true;
+    setState(() {
+      _rfcDuplicateError = exists ? '• Este RFC ya se encuentra registrado.' : null;
+    });
+  }
+
+  Future<void> _advanceToStep2() async {
     final isFormValid = _step1Key.currentState?.validate() ?? false;
     final ageErr = SecurityValidators.validateAge18Plus(
       _selectedYear,
@@ -299,6 +330,39 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       return;
     }
+
+    setState(() {
+      _validatingIdentity = true;
+      _curpDuplicateError = null;
+      _rfcDuplicateError = null;
+    });
+
+    final curp = _curpCtrl.text.trim().toUpperCase();
+    final rfc = _rfcCtrl.text.trim().toUpperCase();
+    final check = await ApiService.validarIdentidadRegistro(curp: curp, rfc: rfc);
+    if (!mounted) return;
+    setState(() => _validatingIdentity = false);
+
+    final curpDup = check.data?['curpRegistrada'] == true;
+    final rfcDup = check.data?['rfcRegistrado'] == true;
+
+    if (!check.success) {
+      if (curpDup || rfcDup) {
+        setState(() {
+          _curpDuplicateError = curpDup ? '• Esta CURP ya se encuentra registrada.' : null;
+          _rfcDuplicateError = rfcDup ? '• Este RFC ya se encuentra registrado.' : null;
+        });
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(check.message),
+          backgroundColor: const Color(0xFF991B1B),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     setState(() => _currentStep = 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _correoFocus.requestFocus();
@@ -1031,47 +1095,65 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _rfcFocus.requestFocus(),
+                  onChanged: _checkCurpAvailability,
                   textCapitalization: TextCapitalization.characters,
                   maxLength: 18,
                   inputFormatters: [
                     _UpperCaseAlphanumericFormatter(),
                     LengthLimitingTextInputFormatter(18),
                   ],
-                  validator: SecurityValidators.validateCurp,
+                  validator: (v) => SecurityValidators.validateCurp(v) ?? _curpDuplicateError,
                   decoration: _inputDeco('CURP Oficial (18 caracteres) *', Icons.fingerprint)
-                      .copyWith(counterText: ''),
+                      .copyWith(
+                        counterText: '',
+                        errorText: _curpDuplicateError,
+                      ),
                 ),
                 second: TextFormField(
                   controller: _rfcCtrl,
                   focusNode: _rfcFocus,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _advanceToStep2(),
+                  onFieldSubmitted: (_) {
+                    if (!_validatingIdentity) _advanceToStep2();
+                  },
+                  onChanged: _checkRfcAvailability,
                   textCapitalization: TextCapitalization.characters,
                   maxLength: 13,
                   inputFormatters: [
                     _UpperCaseAlphanumericFormatter(),
                     LengthLimitingTextInputFormatter(13),
                   ],
-                  validator: SecurityValidators.validateRfc,
+                  validator: (v) => SecurityValidators.validateRfc(v) ?? _rfcDuplicateError,
                   decoration: _inputDeco('RFC con Homoclave (13 caracteres) *', Icons.assignment_ind)
-                      .copyWith(counterText: ''),
+                      .copyWith(
+                        counterText: '',
+                        errorText: _rfcDuplicateError,
+                      ),
                 ),
               ),
 
               const SizedBox(height: 28),
               FilledButton.icon(
-                onPressed: _advanceToStep2,
+                onPressed: _validatingIdentity ? null : _advanceToStep2,
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF0F172A),
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
-                icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-                label: const Text(
-                  'Continuar a Contacto (Paso 2)',
+                icon: _validatingIdentity
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : const Icon(Icons.arrow_forward_rounded, size: 20),
+                label: Text(
+                  _validatingIdentity
+                      ? 'Validando CURP y RFC...'
+                      : 'Continuar a Contacto (Paso 2)',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
