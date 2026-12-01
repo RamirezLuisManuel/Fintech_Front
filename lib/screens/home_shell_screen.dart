@@ -41,15 +41,23 @@ class _HomeShellScreenState extends State<HomeShellScreen>
   String _selectedCategory = 'Todos';
   bool _onlyAvailableProducts = true;
   bool _onlySuccessfulPurchases = true;
+  static const int _catalogPageSize = 20;
+  static const int _historyPageSize = 10;
+  int _catalogPage = 1;
+  int _historyPage = 1;
 
   Timer? _sessionWatchdogTimer;
   String? _preferredAccountForPurchase;
 
-  // Bloqueo con PIN de seguridad para acceder a Seguridad y Perfil
+  // Bloqueo con PIN / Google Authenticator para Seguridad y Perfil + Panel Administrador
   bool _profileSecurityUnlocked = false;
   bool _verifyingProfilePin = false;
   String? _profilePinError;
   final _profilePinCtrl = TextEditingController();
+  bool _adminPanelUnlocked = false;
+  bool _verifyingAdminPin = false;
+  String? _adminPinError;
+  final _adminPinCtrl = TextEditingController();
   final _newPinCtrl = TextEditingController();
   final _passActualCtrl = TextEditingController();
   final _passNuevaCtrl = TextEditingController();
@@ -114,6 +122,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
     unregisterWebUnloadLogout();
     _sessionWatchdogTimer?.cancel();
     _profilePinCtrl.dispose();
+    _adminPinCtrl.dispose();
     _newPinCtrl.dispose();
     _passActualCtrl.dispose();
     _passNuevaCtrl.dispose();
@@ -503,7 +512,11 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                     : (_selectedIndex > 3 ? 0 : _selectedIndex),
                 onDestinationSelected: (idx) {
                   ApiService.recordUserActivity();
-                  setState(() => _selectedIndex = idx);
+                  setState(() {
+                    if (idx != 3) _profileSecurityUnlocked = false;
+                    if (idx != 4) _adminPanelUnlocked = false;
+                    _selectedIndex = idx;
+                  });
                 },
                 destinations: [
                   const NavigationDestination(
@@ -655,7 +668,11 @@ class _HomeShellScreenState extends State<HomeShellScreen>
         borderRadius: BorderRadius.circular(12),
         onTap: () {
           ApiService.recordUserActivity();
-          setState(() => _selectedIndex = index);
+          setState(() {
+            if (index != 3) _profileSecurityUnlocked = false;
+            if (index != 4) _adminPanelUnlocked = false;
+            _selectedIndex = index;
+          });
         },
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -784,9 +801,9 @@ class _HomeShellScreenState extends State<HomeShellScreen>
       case 3:
         return _buildSecurityAndProfileTab();
       case 4:
-        return (_profile?.isAdmin ?? false)
-            ? AdminPanelView(onBalanceUpdated: _fetchProfile)
-            : _buildOverviewTab();
+        if (!(_profile?.isAdmin ?? false)) return _buildOverviewTab();
+        if (!_adminPanelUnlocked) return _buildAdminPinGate();
+        return AdminPanelView(onBalanceUpdated: _fetchProfile);
       default:
         return _buildOverviewTab();
     }
@@ -1372,6 +1389,15 @@ class _HomeShellScreenState extends State<HomeShellScreen>
       return true;
     }).toList();
 
+    final totalCatalogPages =
+        filtered.isEmpty ? 1 : (filtered.length / _catalogPageSize).ceil();
+    final safeCatalogPage = _catalogPage.clamp(1, totalCatalogPages);
+    final catalogStart = (safeCatalogPage - 1) * _catalogPageSize;
+    final pagedProducts =
+        filtered.skip(catalogStart).take(_catalogPageSize).toList();
+    final catalogFrom = filtered.isEmpty ? 0 : catalogStart + 1;
+    final catalogTo = catalogStart + pagedProducts.length;
+
     return Column(
       children: [
         Container(
@@ -1389,7 +1415,10 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                       SecurityValidators.safeSearchFormatter,
                       LengthLimitingTextInputFormatter(80),
                     ],
-                    onChanged: (v) => setState(() => _searchQuery = SecurityValidators.sanitize(v)),
+                    onChanged: (v) => setState(() {
+                      _searchQuery = SecurityValidators.sanitize(v);
+                      _catalogPage = 1;
+                    }),
                     decoration: InputDecoration(
                       counterText: '',
                       hintText:
@@ -1397,7 +1426,10 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                       prefixIcon: const Icon(Icons.search_rounded),
                       suffixIcon: _searchQuery.isNotEmpty
                           ? IconButton(
-                              onPressed: () => setState(() => _searchQuery = ''),
+                              onPressed: () => setState(() {
+                                _searchQuery = '';
+                                _catalogPage = 1;
+                              }),
                               icon: const Icon(Icons.clear_rounded),
                             )
                           : null,
@@ -1433,8 +1465,10 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                                 selectedColor: const Color(0xFF0F172A),
                                 backgroundColor: Colors.white,
                                 checkmarkColor: Colors.white,
-                                onSelected: (_) =>
-                                    setState(() => _selectedCategory = cat),
+                                onSelected: (_) => setState(() {
+                                  _selectedCategory = cat;
+                                  _catalogPage = 1;
+                                }),
                               ),
                             );
                           },
@@ -1453,8 +1487,10 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                           selectedColor: const Color(0xFF0F172A),
                           backgroundColor: Colors.white,
                           checkmarkColor: Colors.white,
-                          onSelected: (v) =>
-                              setState(() => _onlyAvailableProducts = v),
+                          onSelected: (v) => setState(() {
+                            _onlyAvailableProducts = v;
+                            _catalogPage = 1;
+                          }),
                         ),
                       ],
                     ),
@@ -1485,6 +1521,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                               setState(() {
                                 _searchQuery = '';
                                 _selectedCategory = 'Todos';
+                                _catalogPage = 1;
                               });
                             },
                             child: const Text('Restablecer filtros'),
@@ -1492,22 +1529,38 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                         ],
                       ),
                     )
-                  : Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1120),
-                        child: GridView.builder(
-                          padding: const EdgeInsets.all(20),
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 340,
-                            mainAxisExtent: 235,
-                            crossAxisSpacing: 16,
-                            mainAxisSpacing: 16,
+                  : Column(
+                      children: [
+                        Expanded(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1120),
+                              child: GridView.builder(
+                                padding: const EdgeInsets.all(20),
+                                gridDelegate:
+                                    const SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: 340,
+                                  mainAxisExtent: 235,
+                                  crossAxisSpacing: 16,
+                                  mainAxisSpacing: 16,
+                                ),
+                                itemCount: pagedProducts.length,
+                                itemBuilder: (ctx, i) =>
+                                    _buildProductCard(pagedProducts[i]),
+                              ),
+                            ),
                           ),
-                          itemCount: filtered.length,
-                          itemBuilder: (ctx, i) => _buildProductCard(filtered[i]),
                         ),
-                      ),
+                        if (totalCatalogPages > 1)
+                          _buildPaginationBar(
+                            currentPage: safeCatalogPage,
+                            totalPages: totalCatalogPages,
+                            summaryText:
+                                'Mostrando $catalogFrom–$catalogTo de ${filtered.length} productos',
+                            onPageChanged: (p) =>
+                                setState(() => _catalogPage = p),
+                          ),
+                      ],
                     ),
         ),
       ],
@@ -1664,6 +1717,14 @@ class _HomeShellScreenState extends State<HomeShellScreen>
     final displayed = _onlySuccessfulPurchases
         ? _transactions.where((t) => t.isSucceeded).toList()
         : _transactions;
+    final totalHistoryPages =
+        displayed.isEmpty ? 1 : (displayed.length / _historyPageSize).ceil();
+    final safeHistoryPage = _historyPage.clamp(1, totalHistoryPages);
+    final historyStart = (safeHistoryPage - 1) * _historyPageSize;
+    final pagedHistory =
+        displayed.skip(historyStart).take(_historyPageSize).toList();
+    final historyFrom = displayed.isEmpty ? 0 : historyStart + 1;
+    final historyTo = historyStart + pagedHistory.length;
 
     return RefreshIndicator(
       onRefresh: _fetchHistory,
@@ -1703,7 +1764,9 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                               ),
                             ),
                             Text(
-                              'Mostrando ${displayed.length} operaciones confirmadas',
+                              displayed.isEmpty
+                                  ? 'Mostrando 0 operaciones'
+                                  : 'Mostrando $historyFrom–$historyTo de ${displayed.length} operaciones',
                               style: const TextStyle(
                                 fontSize: 13,
                                 color: Color(0xFF64748B),
@@ -1723,16 +1786,23 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                                       ? FontWeight.w600
                                       : FontWeight.w500,
                                   color: _onlySuccessfulPurchases
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A),
+                                      ? const Color(0xFF166534)
+                                      : const Color(0xFF334155),
                                 ),
                               ),
                               selected: _onlySuccessfulPurchases,
-                              selectedColor: const Color(0xFF0F172A),
-                              backgroundColor: Colors.white,
-                              checkmarkColor: Colors.white,
-                              onSelected: (v) =>
-                                  setState(() => _onlySuccessfulPurchases = v),
+                              selectedColor: const Color(0xFFDCFCE7),
+                              backgroundColor: const Color(0xFFF8FAFC),
+                              checkmarkColor: const Color(0xFF166534),
+                              side: BorderSide(
+                                color: _onlySuccessfulPurchases
+                                    ? const Color(0xFF86EFAC)
+                                    : const Color(0xFFCBD5E1),
+                              ),
+                              onSelected: (v) => setState(() {
+                                _onlySuccessfulPurchases = v;
+                                _historyPage = 1;
+                              }),
                             ),
                             const SizedBox(width: 8),
                             IconButton(
@@ -1776,12 +1846,85 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                       ),
                     ),
                   )
-                else
-                  ...displayed.map(_buildTransactionTile),
+                else ...[
+                  ...pagedHistory.map(_buildTransactionTile),
+                  if (totalHistoryPages > 1) ...[
+                    const SizedBox(height: 8),
+                    _buildPaginationBar(
+                      currentPage: safeHistoryPage,
+                      totalPages: totalHistoryPages,
+                      summaryText:
+                          'Mostrando $historyFrom–$historyTo de ${displayed.length} compras',
+                      onPageChanged: (p) => setState(() => _historyPage = p),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPaginationBar({
+    required int currentPage,
+    required int totalPages,
+    required String summaryText,
+    required ValueChanged<int> onPageChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 10,
+        children: [
+          Text(
+            summaryText,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: Color(0xFF64748B),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              OutlinedButton.icon(
+                onPressed: currentPage > 1
+                    ? () => onPageChanged(currentPage - 1)
+                    : null,
+                icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                label: const Text('Anterior'),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  'Página $currentPage de $totalPages',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: currentPage < totalPages
+                    ? () => onPageChanged(currentPage + 1)
+                    : null,
+                icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                label: const Text('Siguiente'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1903,10 +2046,10 @@ class _HomeShellScreenState extends State<HomeShellScreen>
     );
   }
 
-  // ==================== TAB 3: SEGURIDAD Y PERFIL (PROTEGIDO CON PIN) ====================
+  // ==================== TAB 3 y 4: BLOQUEO CON PIN O GOOGLE AUTHENTICATOR ====================
   Future<void> _verifyProfileAccessPin() async {
-    final pin = _profilePinCtrl.text.trim();
-    final err = SecurityValidators.validate2faOrPin(pin, onlyFourDigits: true);
+    final code = _profilePinCtrl.text.trim();
+    final err = SecurityValidators.validate2faOrPin(code, onlyFourDigits: false);
     if (err != null) {
       setState(() => _profilePinError = err);
       return;
@@ -1915,7 +2058,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
       _verifyingProfilePin = true;
       _profilePinError = null;
     });
-    final res = await ApiService.verificarPin(pin);
+    final res = await ApiService.verificarPin(code);
     if (!mounted) return;
     if (res.success) {
       setState(() {
@@ -1931,7 +2074,71 @@ class _HomeShellScreenState extends State<HomeShellScreen>
     }
   }
 
+  Future<void> _verifyAdminAccessPin() async {
+    final code = _adminPinCtrl.text.trim();
+    final err = SecurityValidators.validate2faOrPin(code, onlyFourDigits: false);
+    if (err != null) {
+      setState(() => _adminPinError = err);
+      return;
+    }
+    setState(() {
+      _verifyingAdminPin = true;
+      _adminPinError = null;
+    });
+    final res = await ApiService.verificarPin(code);
+    if (!mounted) return;
+    if (res.success) {
+      setState(() {
+        _verifyingAdminPin = false;
+        _adminPanelUnlocked = true;
+        _adminPinCtrl.clear();
+      });
+    } else {
+      setState(() {
+        _verifyingAdminPin = false;
+        _adminPinError = res.message;
+      });
+    }
+  }
+
   Widget _buildProfilePinGate() {
+    return _buildSecurityCodeGate(
+      icon: Icons.lock_outline_rounded,
+      title: 'Acceso a Seguridad y Perfil',
+      subtitle:
+          'Ingresa tu PIN de seguridad (4 dígitos) o tu código de Google Authenticator (6 dígitos) para consultar o modificar tus datos personales y credenciales.',
+      controller: _profilePinCtrl,
+      verifying: _verifyingProfilePin,
+      errorText: _profilePinError,
+      buttonLabel: 'Desbloquear Seguridad y Perfil',
+      onSubmit: _verifyProfileAccessPin,
+    );
+  }
+
+  Widget _buildAdminPinGate() {
+    return _buildSecurityCodeGate(
+      icon: Icons.admin_panel_settings_outlined,
+      title: 'Acceso al Panel Administrador',
+      subtitle:
+          'Por seguridad, ingresa tu PIN de administrador (4 dígitos) o tu código de Google Authenticator (6 dígitos) para gestionar fondos de usuarios.',
+      controller: _adminPinCtrl,
+      verifying: _verifyingAdminPin,
+      errorText: _adminPinError,
+      buttonLabel: 'Desbloquear Panel Administrador',
+      onSubmit: _verifyAdminAccessPin,
+    );
+  }
+
+  Widget _buildSecurityCodeGate({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required TextEditingController controller,
+    required bool verifying,
+    required String? errorText,
+    required String buttonLabel,
+    required VoidCallback onSubmit,
+  }) {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -1963,42 +2170,45 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                       color: const Color(0xFF0F172A),
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    child: const Icon(Icons.lock_outline_rounded, color: Colors.white, size: 28),
+                    child: Icon(icon, color: Colors.white, size: 28),
                   ),
                 ),
                 const SizedBox(height: 18),
-                const Text(
-                  'Acceso a Seguridad y Perfil',
+                Text(
+                  title,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF0F172A),
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Ingresa tu PIN de seguridad de 4 dígitos para consultar o modificar tus datos personales y credenciales.',
+                Text(
+                  subtitle,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13.5, color: Color(0xFF64748B), height: 1.45),
+                  style: const TextStyle(fontSize: 13.5, color: Color(0xFF64748B), height: 1.45),
                 ),
                 const SizedBox(height: 24),
                 TextField(
-                  controller: _profilePinCtrl,
+                  controller: controller,
                   obscureText: true,
-                  maxLength: 4,
+                  maxLength: 6,
                   textAlign: TextAlign.center,
                   keyboardType: TextInputType.number,
                   style: const TextStyle(
                     fontSize: 24,
-                    letterSpacing: 8,
+                    letterSpacing: 6,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF0F172A),
                   ),
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onSubmitted: (_) => _verifyingProfilePin ? null : _verifyProfileAccessPin(),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  onSubmitted: (_) => verifying ? null : onSubmit(),
                   decoration: InputDecoration(
-                    labelText: 'PIN de Seguridad (4 dígitos)',
+                    labelText: 'PIN (4 dígitos) o Google Authenticator (6 dígitos)',
                     floatingLabelAlignment: FloatingLabelAlignment.center,
                     counterText: '',
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -2007,7 +2217,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
-                if (_profilePinError != null) ...[
+                if (errorText != null) ...[
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(10),
@@ -2017,7 +2227,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                       border: Border.all(color: const Color(0xFFFECACA)),
                     ),
                     child: Text(
-                      _profilePinError!,
+                      errorText,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Color(0xFF991B1B),
@@ -2029,7 +2239,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                 ],
                 const SizedBox(height: 22),
                 FilledButton.icon(
-                  onPressed: _verifyingProfilePin ? null : _verifyProfileAccessPin,
+                  onPressed: verifying ? null : onSubmit,
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF0F172A),
                     foregroundColor: Colors.white,
@@ -2037,7 +2247,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  icon: _verifyingProfilePin
+                  icon: verifying
                       ? const SizedBox(
                           width: 18,
                           height: 18,
@@ -2045,7 +2255,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                         )
                       : const Icon(Icons.lock_open_rounded, size: 18),
                   label: Text(
-                    _verifyingProfilePin ? 'Verificando PIN...' : 'Desbloquear Seguridad y Perfil',
+                    verifying ? 'Verificando código...' : buttonLabel,
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),

@@ -27,9 +27,11 @@ class CardDetailScreen extends StatefulWidget {
 }
 
 class _CardDetailScreenState extends State<CardDetailScreen> {
+  static const int _pageSize = 10;
   bool _showFullNumber = false;
   bool _onlySucceeded = false;
   bool _deactivating = false;
+  int _currentPage = 1;
 
   List<TransactionModel> get _cardTransactions {
     final matching = widget.allTransactions.where((tx) {
@@ -100,6 +102,10 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
   Widget build(BuildContext context) {
     final c = widget.cuenta;
     final txs = _cardTransactions;
+    final totalPages = txs.isEmpty ? 1 : (txs.length / _pageSize).ceil();
+    final safePage = _currentPage.clamp(1, totalPages);
+    final startIdx = (safePage - 1) * _pageSize;
+    final pagedTxs = txs.skip(startIdx).take(_pageSize).toList();
     final canDeactivate = widget.totalActiveCards > 1 &&
         c.saldo <= 0.001 &&
         c.saldoRetenido <= 0.001;
@@ -333,9 +339,29 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                               ),
                             ),
                             FilterChip(
-                              label: const Text('Solo exitosas'),
+                              label: Text(
+                                'Solo exitosas',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: _onlySucceeded
+                                      ? const Color(0xFF166534)
+                                      : const Color(0xFF334155),
+                                ),
+                              ),
                               selected: _onlySucceeded,
-                              onSelected: (v) => setState(() => _onlySucceeded = v),
+                              selectedColor: const Color(0xFFDCFCE7),
+                              backgroundColor: const Color(0xFFF8FAFC),
+                              checkmarkColor: const Color(0xFF166534),
+                              side: BorderSide(
+                                color: _onlySucceeded
+                                    ? const Color(0xFF86EFAC)
+                                    : const Color(0xFFCBD5E1),
+                              ),
+                              onSelected: (v) => setState(() {
+                                _onlySucceeded = v;
+                                _currentPage = 1;
+                              }),
                             ),
                           ],
                         ),
@@ -359,14 +385,14 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                               ],
                             ),
                           )
-                        else
+                        else ...[
                           ListView.separated(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
-                            itemCount: txs.length,
+                            itemCount: pagedTxs.length,
                             separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFE2E8F0)),
                             itemBuilder: (context, idx) {
-                              final tx = txs[idx];
+                              final tx = pagedTxs[idx];
                               final statusColor = tx.isSucceeded
                                   ? const Color(0xFF166534)
                                   : (tx.isFailed ? const Color(0xFF991B1B) : const Color(0xFFB45309));
@@ -421,6 +447,37 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                               );
                             },
                           ),
+                          if (totalPages > 1) ...[
+                            const SizedBox(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: safePage > 1
+                                      ? () => setState(() => _currentPage = safePage - 1)
+                                      : null,
+                                  icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                                  label: const Text('Anterior'),
+                                ),
+                                Text(
+                                  'Página $safePage de $totalPages',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF334155),
+                                  ),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: safePage < totalPages
+                                      ? () => setState(() => _currentPage = safePage + 1)
+                                      : null,
+                                  icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                                  label: const Text('Siguiente'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
                       ],
                     ),
                   ),

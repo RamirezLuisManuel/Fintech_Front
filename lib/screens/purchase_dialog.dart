@@ -74,7 +74,7 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
   }
 
   Future<void> _executePurchase() async {
-    final pinError = SecurityValidators.validate2faOrPin(_pinCtrl.text, onlyFourDigits: true);
+    final pinError = SecurityValidators.validate2faOrPin(_pinCtrl.text, onlyFourDigits: false);
     if (pinError != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -508,7 +508,7 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
           ),
           const SizedBox(height: 22),
           const Text(
-            'Ingresa tu PIN de seguridad de 4 dígitos para autorizar:',
+            'Ingresa tu PIN de seguridad (4 dígitos) o código de Google Authenticator (6 dígitos):',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13.5, color: Color(0xFF475569)),
           ),
@@ -517,19 +517,22 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
             controller: _pinCtrl,
             autofocus: true,
             obscureText: true,
-            maxLength: 4,
+            maxLength: 6,
             textAlign: TextAlign.center,
             keyboardType: TextInputType.number,
             style: const TextStyle(
               fontSize: 24,
-              letterSpacing: 8,
+              letterSpacing: 6,
               fontWeight: FontWeight.bold,
               color: Color(0xFF0F172A),
             ),
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(6),
+            ],
             onSubmitted: (_) => _isSubmitting ? null : _executePurchase(),
             decoration: InputDecoration(
-              labelText: 'PIN de Autorización (4 dígitos)',
+              labelText: 'PIN (4 dígitos) o Google Authenticator (6 dígitos)',
               floatingLabelAlignment: FloatingLabelAlignment.center,
               counterText: '',
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),

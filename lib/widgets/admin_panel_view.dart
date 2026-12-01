@@ -47,7 +47,25 @@ class _AdminPanelViewState extends State<AdminPanelView> {
     });
   }
 
+  bool _isOwnAdminAccount(AdminUserAccountModel acc) {
+    final currentEmail = (ApiService.currentCorreo ?? '').trim().toLowerCase();
+    return currentEmail.isNotEmpty &&
+        acc.correo.trim().toLowerCase() == currentEmail;
+  }
+
   Future<void> _showEditBalanceDialog(AdminUserAccountModel acc) async {
+    if (_isOwnAdminAccount(acc)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Por políticas de seguridad, no puedes modificar tus propios fondos ni datos.',
+          ),
+          backgroundColor: Color(0xFF991B1B),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     final amountCtrl = TextEditingController(text: acc.saldo.toStringAsFixed(2));
     String operacion = 'SET';
     bool saving = false;
@@ -561,21 +579,46 @@ class _AdminPanelViewState extends State<AdminPanelView> {
                 ],
               ),
               const SizedBox(width: 16),
-              FilledButton.icon(
-                onPressed: () => _showEditBalanceDialog(acc),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+              if (_isOwnAdminAccount(acc))
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                      SizedBox(width: 6),
+                      Text(
+                        'Tu cuenta',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                FilledButton.icon(
+                  onPressed: () => _showEditBalanceDialog(acc),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F172A),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                  ),
+                  icon: const Icon(Icons.account_balance_wallet_outlined, size: 17),
+                  label: const Text(
+                    'Editar Fondo',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
                 ),
-                icon: const Icon(Icons.account_balance_wallet_outlined, size: 17),
-                label: const Text(
-                  'Editar Fondo',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-              ),
             ],
           ),
         ],

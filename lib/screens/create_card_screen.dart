@@ -243,14 +243,15 @@ class _CreateCardScreenState extends State<CreateCardScreen> {
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   obscureText: _obscurePin,
                   keyboardType: TextInputType.number,
-                  maxLength: 4,
+                  maxLength: 6,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(4),
+                    LengthLimitingTextInputFormatter(6),
                   ],
                   validator: (v) {
-                    if (v == null || v.trim().length != 4) {
-                      return '• Ingresa tu PIN de seguridad de 4 dígitos';
+                    final clean = (v ?? '').trim();
+                    if (clean.length != 4 && clean.length != 6) {
+                      return '• Ingresa tu PIN (4 dígitos) o código Google Authenticator (6 dígitos)';
                     }
                     return null;
                   },
@@ -258,10 +259,10 @@ class _CreateCardScreenState extends State<CreateCardScreen> {
                     if (!_creating) _submitCreateCard();
                   },
                   decoration: InputDecoration(
-                    labelText: 'PIN de Seguridad (4 dígitos) *',
-                    hintText: '••••',
+                    labelText: 'PIN (4 dígitos) o Google Authenticator (6 dígitos) *',
+                    hintText: '•••• o ••••••',
                     counterText: '',
-                    prefixIcon: const Icon(Icons.pin_outlined),
+                    prefixIcon: const Icon(Icons.security_rounded),
                     suffixIcon: IconButton(
                       icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
                       onPressed: () => setState(() => _obscurePin = !_obscurePin),
