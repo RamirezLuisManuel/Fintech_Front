@@ -325,6 +325,7 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
             if (needsPhone)
               TextFormField(
                 controller: _phoneCtrl,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 keyboardType: TextInputType.phone,
                 maxLength: 10,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -342,6 +343,7 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
             else if (!p.isDigitalPinWithoutReference)
               TextFormField(
                 controller: _referenceCtrl,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 maxLength: p.tipoFront == 1 ? 20 : 40,
                 inputFormatters: [
                   SecurityValidators.safeSearchFormatter,
@@ -372,6 +374,7 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
             const SizedBox(height: 16),
             TextFormField(
               controller: _amountCtrl,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               readOnly: isFixed,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               validator: (v) => SecurityValidators.validateAmount(

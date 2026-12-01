@@ -50,6 +50,9 @@ class CatalogItem {
 }
 
 class ApiService {
+  static const String connectionErrorMessage =
+      'No se tiene comunicación con el servidor. Intenta en otro momento.';
+
   static const String _envApiHost = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: '',
@@ -335,10 +338,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'Error de comunicación con el servidor ($baseHost). Verifica tu conexión.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -382,10 +385,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'Error de comunicación al validar 2FA con el servidor.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -418,7 +421,7 @@ class ApiService {
     } catch (_) {
       return ApiResult(
         success: false,
-        message: 'No fue posible enviar el código de verificación al correo.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -459,7 +462,7 @@ class ApiService {
     } catch (_) {
       return ApiResult(
         success: false,
-        message: 'No fue posible validar el código de verificación.',
+        message: connectionErrorMessage,
         data: false,
         statusCode: 503,
       );
@@ -494,10 +497,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'No fue posible conectar con el servidor para completar el registro.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -534,10 +537,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'No se pudo cargar la información de la cuenta.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -578,10 +581,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'Error de comunicación al consultar el catálogo de GestoPago.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -610,10 +613,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'Tiempo de espera agotado o error al sincronizar con GestoPago.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -685,13 +688,13 @@ class ApiService {
     } on TimeoutException {
       return ApiResult(
         success: false,
-        message: 'ERROR_COMUNICACION: Tiempo de espera agotado con GestoPago. Verifica tu historial antes de reintentar.',
+        message: connectionErrorMessage,
         statusCode: 504,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'ERROR_COMUNICACION: No fue posible contactar al servidor de pagos.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -732,10 +735,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'Error de comunicación al consultar el historial de compras.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -775,10 +778,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'Error al consultar el detalle de la operación.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -809,7 +812,7 @@ class ApiService {
     } catch (_) {
       return ApiResult(
         success: false,
-        message: 'No fue posible validar el PIN en el servidor.',
+        message: connectionErrorMessage,
         data: false,
         statusCode: 503,
       );
@@ -849,10 +852,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'No fue posible actualizar el PIN.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -899,10 +902,10 @@ class ApiService {
         message: _extractErrorMessage(body, response.statusCode),
         statusCode: response.statusCode,
       );
-    } catch (e) {
+    } catch (_) {
       return ApiResult(
         success: false,
-        message: 'Error al actualizar la contraseña.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -946,7 +949,7 @@ class ApiService {
     } catch (_) {
       return ApiResult(
         success: false,
-        message: 'Error de comunicación al consultar cuentas de administración.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -997,7 +1000,7 @@ class ApiService {
     } catch (_) {
       return ApiResult(
         success: false,
-        message: 'No fue posible actualizar el fondo de la cuenta.',
+        message: connectionErrorMessage,
         statusCode: 503,
       );
     }
@@ -1076,10 +1079,14 @@ class ApiService {
     if (body['mensaje'] != null && body['mensaje'].toString().trim().isNotEmpty) {
       return body['mensaje'].toString();
     }
+    if (statusCode == 0 || (statusCode >= 502 && statusCode <= 504)) {
+      return connectionErrorMessage;
+    }
     if (statusCode == 401) return 'Credenciales o código de verificación inválidos.';
     if (statusCode == 403) return 'No tienes permisos para realizar esta operación.';
     if (statusCode == 404) return 'El recurso solicitado no fue encontrado.';
-    return 'No se pudo procesar la solicitud (Código HTTP $statusCode).';
+    if (statusCode >= 500) return connectionErrorMessage;
+    return 'No se pudo procesar la solicitud. Intenta nuevamente.';
   }
 }
 

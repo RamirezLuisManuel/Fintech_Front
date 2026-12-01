@@ -477,6 +477,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 28),
             TextFormField(
               controller: _emailCtrl,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
               validator: SecurityValidators.validateEmail,
@@ -494,6 +495,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 18),
             TextFormField(
               controller: _passCtrl,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               obscureText: _obscurePass,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _initiateLogin(),

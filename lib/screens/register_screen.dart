@@ -915,7 +915,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _buildStep1Form(bool isWide) {
     return Form(
       key: _step1Key,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
+      autovalidateMode: AutovalidateMode.disabled,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 620;
@@ -939,6 +939,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 first: TextFormField(
                   controller: _nombreCtrl,
                   focusNode: _nombreFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _segundoNombreFocus.requestFocus(),
                   maxLength: 50,
@@ -953,6 +954,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 second: TextFormField(
                   controller: _segundoNombreCtrl,
                   focusNode: _segundoNombreFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _apellidoPaternoFocus.requestFocus(),
                   maxLength: 50,
@@ -976,6 +978,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 first: TextFormField(
                   controller: _apellidoPaternoCtrl,
                   focusNode: _apellidoPaternoFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _apellidoMaternoFocus.requestFocus(),
                   maxLength: 50,
@@ -990,6 +993,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 second: TextFormField(
                   controller: _apellidoMaternoCtrl,
                   focusNode: _apellidoMaternoFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _curpFocus.requestFocus(),
                   maxLength: 50,
@@ -1024,6 +1028,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 first: TextFormField(
                   controller: _curpCtrl,
                   focusNode: _curpFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _rfcFocus.requestFocus(),
                   textCapitalization: TextCapitalization.characters,
@@ -1039,6 +1044,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 second: TextFormField(
                   controller: _rfcCtrl,
                   focusNode: _rfcFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _advanceToStep2(),
                   textCapitalization: TextCapitalization.characters,
@@ -1080,7 +1086,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _buildStep2Form(bool isWide) {
     return Form(
       key: _step2Key,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
+      autovalidateMode: AutovalidateMode.disabled,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 620;
@@ -1102,6 +1108,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               TextFormField(
                 controller: _correoCtrl,
                 focusNode: _correoFocus,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 textInputAction: TextInputAction.next,
                 onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                 onChanged: (_) {
@@ -1281,6 +1288,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               TextFormField(
                 controller: _passwordCtrl,
                 focusNode: _passwordFocus,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 textInputAction: TextInputAction.next,
                 onFieldSubmitted: (_) => _telefonoFocus.requestFocus(),
                 obscureText: _obscurePass,
@@ -1311,6 +1319,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 first: TextFormField(
                   controller: _telefonoCtrl,
                   focusNode: _telefonoFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _empresaFocus.requestFocus(),
                   keyboardType: TextInputType.phone,
@@ -1326,6 +1335,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 second: TextFormField(
                   controller: _empresaCtrl,
                   focusNode: _empresaFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: _selectedOcupacion != null
                       ? TextInputAction.next
                       : TextInputAction.done,
@@ -1380,9 +1390,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         _ingresoCtrl.clear();
                       }
                     });
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      _step2Key.currentState?.validate();
-                    });
                   },
                   validator: (v) {
                     final tieneEmpresa = _empresaCtrl.text.trim().isNotEmpty;
@@ -1399,6 +1406,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 second: TextFormField(
                   controller: _ingresoCtrl,
                   focusNode: _ingresoFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _advanceToStep3(),
                   enabled: _selectedOcupacion != null,
@@ -1517,7 +1525,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _buildStep3Form(bool isWide) {
     return Form(
       key: _step3Key,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
+      autovalidateMode: AutovalidateMode.disabled,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 620;
@@ -1583,6 +1591,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 second: TextFormField(
                   controller: _cpCtrl,
                   focusNode: _cpFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _calleFocus.requestFocus(),
                   onChanged: _onPostalCodeChanged,
@@ -1624,6 +1633,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             const SizedBox(height: 12),
                             TextFormField(
                               controller: _coloniaManualCtrl,
+                              autovalidateMode: AutovalidateMode.onUserInteraction,
                               maxLength: 100,
                               inputFormatters: [LengthLimitingTextInputFormatter(100)],
                               validator: (v) => SecurityValidators.validateSafeText(v, 'La colonia', min: 2, max: 100),
@@ -1635,6 +1645,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       )
                     : TextFormField(
                         controller: _coloniaManualCtrl,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         maxLength: 100,
                         inputFormatters: [LengthLimitingTextInputFormatter(100)],
                         validator: (v) => SecurityValidators.validateSafeText(v, 'La colonia', min: 2, max: 100),
@@ -1646,6 +1657,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 second: TextFormField(
                   controller: _calleCtrl,
                   focusNode: _calleFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _numExtFocus.requestFocus(),
                   maxLength: 100,
@@ -1660,6 +1672,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               TextFormField(
                 controller: _numExtCtrl,
                 focusNode: _numExtFocus,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 textInputAction: TextInputAction.done,
                 onFieldSubmitted: (_) {
                   if (!_isLoading) _submitRegister();
@@ -1955,6 +1968,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return FormField<CatalogItem>(
       key: fieldKey,
       initialValue: selected,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       validator: validator,
       builder: (field) {
         return InkWell(
