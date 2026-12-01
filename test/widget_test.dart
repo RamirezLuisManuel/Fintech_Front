@@ -40,13 +40,15 @@ void main() {
       expect(SecurityValidators.validateAmount('0', allowZero: true), isNull);
       expect(SecurityValidators.validateAmount('15,000.50', allowZero: true), isNull);
       expect(SecurityValidators.validateStrongPassword('Abc1234!'), isNull);
-      expect(SecurityValidators.validateStrongPassword('Abc12345678901!'), isNotNull);
+      expect(SecurityValidators.validateStrongPassword('Abc12345678!'), isNull);
+      expect(SecurityValidators.validateStrongPassword('Abc123456789!'), isNotNull);
       expect(SecurityValidators.validatePersonName('Luis', 'El nombre'), isNull);
       expect(SecurityValidators.validatePersonName('María', 'El nombre'), isNull);
+      expect(SecurityValidators.validatePersonName('Lu', 'El nombre'), isNull);
+      expect(SecurityValidators.validatePersonName('L', 'El nombre'), isNotNull);
       expect(SecurityValidators.validatePersonName('Luis ', 'El nombre'), isNotNull);
       expect(SecurityValidators.validatePersonName('Luis Manuel', 'El nombre'), isNotNull);
       expect(SecurityValidators.validatePersonName('luis', 'El nombre'), isNotNull);
-      expect(SecurityValidators.validatePersonName('Lu', 'El nombre'), isNotNull);
       expect(SecurityValidators.validateEmail('prueba@gmail.com '), isNotNull);
       expect(SecurityValidators.validateRfc('GODE561231GR8'), isNull);
       expect(SecurityValidators.validateRfc('G&DE561231GR8'), isNotNull);

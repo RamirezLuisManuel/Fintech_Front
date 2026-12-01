@@ -27,11 +27,15 @@ class CatalogItem {
   final int id;
   final String nombre;
   final String? codigoPostal;
+  final String? iso2;
+  final String? apiName;
 
   const CatalogItem({
     required this.id,
     required this.nombre,
     this.codigoPostal,
+    this.iso2,
+    this.apiName,
   });
 
   bool get isOtro => nombre.toLowerCase() == 'otro' || nombre.toLowerCase() == 'otra';
@@ -122,7 +126,7 @@ class ApiService {
 
   static String get apiBaseUrl => '$baseHost/api/v1';
 
-  /// Parsea una lista de elementos de catálogo ({id, nombre, codigoPostal?})
+  /// Parsea una lista de elementos de catálogo ({id, nombre, codigoPostal?, iso2?, apiName?})
   static List<CatalogItem> _parseCatalogList(dynamic data) {
     if (data is! List) return [];
     final items = <CatalogItem>[];
@@ -133,6 +137,8 @@ class ApiService {
           id: (raw['id'] as num?)?.toInt() ?? -(i + 1),
           nombre: (raw['nombre'] ?? '').toString(),
           codigoPostal: raw['codigoPostal']?.toString(),
+          iso2: raw['iso2']?.toString(),
+          apiName: raw['apiName']?.toString(),
         ));
       } else if (raw is String) {
         items.add(CatalogItem(id: i + 1, nombre: raw));
@@ -141,29 +147,19 @@ class ApiService {
     return items;
   }
 
-  /// Obtiene el catálogo oficial de países desde el backend con fallback local
+  /// Obtiene el catálogo de países desde el backend (API externa CountriesNow)
   static Future<List<CatalogItem>> getPaises() async {
     try {
       final res = await http
           .get(Uri.parse('$apiBaseUrl/catalogos/paises'))
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode == 200) {
         final body = _safeDecode(res.body);
         final parsed = _parseCatalogList(body['data']);
         if (parsed.isNotEmpty) return parsed;
       }
     } catch (_) {}
-    const names = [
-      'México', 'Estados Unidos', 'Canadá', 'España', 'Argentina', 'Colombia',
-      'Brasil', 'Chile', 'Perú', 'Alemania', 'Francia', 'Italia', 'Reino Unido',
-      'Japón', 'China', 'Corea del Sur', 'Australia', 'Portugal', 'Países Bajos',
-      'Suiza', 'Suecia', 'Costa Rica', 'Panamá', 'Uruguay', 'Ecuador', 'Guatemala',
-      'India', 'Rusia', 'Turquía', 'Sudáfrica', 'Otro',
-    ];
-    return [
-      for (int i = 0; i < names.length; i++)
-        CatalogItem(id: names[i] == 'Otro' ? -1 : i + 1, nombre: names[i]),
-    ];
+    return const [CatalogItem(id: -1, nombre: 'Otro')];
   }
 
   /// Obtiene el catálogo oficial de ocupaciones desde el backend con fallback local
@@ -193,119 +189,85 @@ class ApiService {
     ];
   }
 
-  /// Obtiene el catálogo de estados/entidades relacionado con un país
-  static Future<List<CatalogItem>> getEstados(int paisId) async {
-    if (paisId > 0) {
+  /// Obtiene el catálogo de estados/entidades relacionado con un país (API externa)
+  static Future<List<CatalogItem>> getEstados(int paisId, {String? paisNombre}) async {
+    if (paisId > 0 || (paisNombre != null && paisNombre.trim().isNotEmpty)) {
       try {
-        final res = await http
-            .get(Uri.parse('$apiBaseUrl/catalogos/estados?paisId=$paisId'))
-            .timeout(const Duration(seconds: 5));
+        final params = <String, String>{};
+        if (paisId > 0) params['paisId'] = paisId.toString();
+        if (paisNombre != null && paisNombre.trim().isNotEmpty) {
+          params['pais'] = paisNombre.trim();
+        }
+        final uri = Uri.parse('$apiBaseUrl/catalogos/estados')
+            .replace(queryParameters: params);
+        final res = await http.get(uri).timeout(const Duration(seconds: 15));
         if (res.statusCode == 200) {
           final body = _safeDecode(res.body);
           final parsed = _parseCatalogList(body['data']);
           if (parsed.isNotEmpty) return parsed;
         }
       } catch (_) {}
-    }
-    if (paisId == 1) {
-      const mxStates = [
-        'Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche',
-        'Chiapas', 'Chihuahua', 'Ciudad de México', 'Coahuila', 'Colima',
-        'Durango', 'Estado de México', 'Guanajuato', 'Guerrero', 'Hidalgo',
-        'Jalisco', 'Michoacán', 'Morelos', 'Nayarit', 'Nuevo León', 'Oaxaca',
-        'Puebla', 'Querétaro', 'Quintana Roo', 'San Luis Potosí', 'Sinaloa',
-        'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán',
-        'Zacatecas',
-      ];
-      return [
-        for (int i = 0; i < mxStates.length; i++)
-          CatalogItem(id: i + 1, nombre: mxStates[i]),
-        const CatalogItem(id: -1, nombre: 'Otro'),
-      ];
     }
     return const [CatalogItem(id: -1, nombre: 'Otro')];
   }
 
-  /// Obtiene el catálogo de municipios/alcaldías relacionado con un estado
-  static Future<List<CatalogItem>> getMunicipios(int estadoId) async {
-    if (estadoId > 0) {
+  /// Obtiene el catálogo de municipios/ciudades relacionado con un estado (API externa)
+  static Future<List<CatalogItem>> getMunicipios(
+    int estadoId, {
+    String? paisNombre,
+    String? estadoNombre,
+  }) async {
+    if (estadoId > 0 ||
+        (paisNombre != null &&
+            paisNombre.trim().isNotEmpty &&
+            estadoNombre != null &&
+            estadoNombre.trim().isNotEmpty)) {
       try {
-        final res = await http
-            .get(Uri.parse('$apiBaseUrl/catalogos/municipios?estadoId=$estadoId'))
-            .timeout(const Duration(seconds: 5));
+        final params = <String, String>{};
+        if (estadoId > 0) params['estadoId'] = estadoId.toString();
+        if (paisNombre != null && paisNombre.trim().isNotEmpty) {
+          params['pais'] = paisNombre.trim();
+        }
+        if (estadoNombre != null && estadoNombre.trim().isNotEmpty) {
+          params['estado'] = estadoNombre.trim();
+        }
+        final uri = Uri.parse('$apiBaseUrl/catalogos/municipios')
+            .replace(queryParameters: params);
+        final res = await http.get(uri).timeout(const Duration(seconds: 15));
         if (res.statusCode == 200) {
           final body = _safeDecode(res.body);
           final parsed = _parseCatalogList(body['data']);
           if (parsed.isNotEmpty) return parsed;
         }
       } catch (_) {}
-    }
-    if (estadoId == 12) {
-      const gtoMun = [
-        'Dolores Hidalgo', 'San Miguel de Allende', 'Guanajuato', 'León',
-        'Celaya', 'Irapuato', 'Salamanca', 'Silao', 'San Luis de la Paz',
-      ];
-      return [
-        for (int i = 0; i < gtoMun.length; i++)
-          CatalogItem(id: i + 1, nombre: gtoMun[i]),
-        const CatalogItem(id: -1, nombre: 'Otro'),
-      ];
     }
     return const [CatalogItem(id: -1, nombre: 'Otro')];
   }
 
-  /// Obtiene el catálogo de colonias y comunidades relacionado con un municipio
-  static Future<List<CatalogItem>> getColonias(int municipioId) async {
-    if (municipioId > 0) {
-      try {
-        final res = await http
-            .get(Uri.parse('$apiBaseUrl/catalogos/colonias?municipioId=$municipioId'))
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 200) {
-          final body = _safeDecode(res.body);
-          final parsed = _parseCatalogList(body['data']);
-          if (parsed.isNotEmpty) return parsed;
-        }
-      } catch (_) {}
+  /// Obtiene las colonias/asentamientos desde la API externa (Zippopotam) por código postal y país
+  static Future<List<CatalogItem>> getColoniasPorCodigoPostal({
+    required String codigoPostal,
+    String? paisIso2,
+  }) async {
+    final cleanCp = codigoPostal.trim();
+    if (cleanCp.isEmpty) {
+      return const [CatalogItem(id: -1, nombre: 'Otra')];
     }
-    if (municipioId == 1) {
-      const dhItems = [
-        ('Centro', '37800'),
-        ('Lindavista', '37800'),
-        ('San Cristóbal', '37800'),
-        ('Guanajuato', '37800'),
-        ('Mariano Balleza', '37800'),
-        ('Todos Santos', '37800'),
-        ('Fraccionamiento Independencia', '37800'),
-        ('El Saucillo', '37848'),
-        ('Remátalo', '37830'),
-        ('Don Pedro', '37830'),
-        ('Xoconoxtle el Grande', '37830'),
-        ('Xoconoxtle el Chico', '37830'),
-        ('Río Laja', '37810'),
-        ('El Llanito', '37840'),
-        ('La Erre', '37842'),
-        ('Adjuntas del Río', '37814'),
-        ('La Ventilla', '37842'),
-        ('San Gabriel', '37817'),
-        ('El Gallinero', '37829'),
-        ('San Antón de las Minas', '37849'),
-        ('San Marcos de Abajo', '37848'),
-        ('San Marcos de Arriba', '37848'),
-        ('San Martín de Terreros', '37838'),
-        ('Peñuelitas', '37814'),
-        ('Santa Bárbara', '37832'),
-        ('Trancas', '37828'),
-        ('Tequisquiapan', '37814'),
-        ('Tierra Blanca', '37843'),
-        ('Zamarripa', '37825'),
-      ];
-      return [
-        for (int i = 0; i < dhItems.length; i++)
-          CatalogItem(id: i + 1, nombre: dhItems[i].$1, codigoPostal: dhItems[i].$2),
-        const CatalogItem(id: -1, nombre: 'Otra'),
-      ];
-    }
+    try {
+      final params = <String, String>{
+        'codigoPostal': cleanCp,
+        if (paisIso2 != null && paisIso2.trim().isNotEmpty)
+          'paisIso2': paisIso2.trim().toLowerCase(),
+      };
+      final uri = Uri.parse('$apiBaseUrl/catalogos/colonias')
+          .replace(queryParameters: params);
+      final res = await http.get(uri).timeout(const Duration(seconds: 12));
+      if (res.statusCode == 200) {
+        final body = _safeDecode(res.body);
+        final parsed = _parseCatalogList(body['data']);
+        if (parsed.isNotEmpty) return parsed;
+      }
+    } catch (_) {}
     return const [CatalogItem(id: -1, nombre: 'Otra')];
   }
 
@@ -424,6 +386,81 @@ class ApiService {
       return ApiResult(
         success: false,
         message: 'Error de comunicación al validar 2FA con el servidor.',
+        statusCode: 503,
+      );
+    }
+  }
+
+  /// Envía código de 6 dígitos vía Brevo para validar que el correo electrónico existe
+  static Future<ApiResult<String>> enviarCodigoVerificacionCorreo(String correo) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$apiBaseUrl/auth/email/send-code'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'correo': correo.trim()}),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      final body = _safeDecode(response.body);
+      if (response.statusCode == 200 && body['codigo'] == 0) {
+        return ApiResult(
+          success: true,
+          message: (body['mensaje'] ?? 'Código enviado a tu correo electrónico').toString(),
+          statusCode: response.statusCode,
+        );
+      }
+      return ApiResult(
+        success: false,
+        message: _extractErrorMessage(body, response.statusCode),
+        statusCode: response.statusCode,
+      );
+    } catch (_) {
+      return ApiResult(
+        success: false,
+        message: 'No fue posible enviar el código de verificación al correo.',
+        statusCode: 503,
+      );
+    }
+  }
+
+  /// Valida el código de 6 dígitos enviado al correo antes de registrar al cliente
+  static Future<ApiResult<bool>> verificarCodigoCorreo({
+    required String correo,
+    required String codigo,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$apiBaseUrl/auth/email/verify-code'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'correo': correo.trim(),
+              'codigo': codigo.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      final body = _safeDecode(response.body);
+      if (response.statusCode == 200 && body['codigo'] == 0) {
+        return ApiResult(
+          success: true,
+          message: (body['mensaje'] ?? 'Correo verificado correctamente').toString(),
+          data: true,
+          statusCode: response.statusCode,
+        );
+      }
+      return ApiResult(
+        success: false,
+        message: _extractErrorMessage(body, response.statusCode),
+        data: false,
+        statusCode: response.statusCode,
+      );
+    } catch (_) {
+      return ApiResult(
+        success: false,
+        message: 'No fue posible validar el código de verificación.',
+        data: false,
         statusCode: 503,
       );
     }
@@ -866,6 +903,101 @@ class ApiService {
       return ApiResult(
         success: false,
         message: 'Error al actualizar la contraseña.',
+        statusCode: 503,
+      );
+    }
+  }
+
+  /// [ADMIN] Lista todas las cuentas de usuarios para gestión de fondos
+  static Future<ApiResult<List<AdminUserAccountModel>>> adminListarCuentas() async {
+    try {
+      final headers = await _buildAuthHeaders();
+      final response = await http
+          .post(Uri.parse('$apiBaseUrl/admin/cuentas'), headers: headers)
+          .timeout(const Duration(seconds: 15));
+
+      if (await _checkSessionDisplaced(response)) {
+        return ApiResult(
+          success: false,
+          message: 'Sesión finalizada en otro dispositivo.',
+          statusCode: 401,
+          sessionDisplaced: true,
+        );
+      }
+
+      final body = _safeDecode(response.body);
+      if (response.statusCode == 200 && body['codigo'] == 0) {
+        final rawList = body['data'] as List<dynamic>? ?? [];
+        final list = rawList
+            .whereType<Map<String, dynamic>>()
+            .map(AdminUserAccountModel.fromJson)
+            .toList();
+        return ApiResult(
+          success: true,
+          message: 'Cuentas obtenidas exitosamente',
+          data: list,
+        );
+      }
+      return ApiResult(
+        success: false,
+        message: _extractErrorMessage(body, response.statusCode),
+        statusCode: response.statusCode,
+      );
+    } catch (_) {
+      return ApiResult(
+        success: false,
+        message: 'Error de comunicación al consultar cuentas de administración.',
+        statusCode: 503,
+      );
+    }
+  }
+
+  /// [ADMIN] Actualiza el fondo de una cuenta (SET = saldo exacto, ADD = abonar/sumar)
+  static Future<ApiResult<AdminUserAccountModel>> adminActualizarSaldo({
+    required String numeroCuenta,
+    required double monto,
+    String operacion = 'SET',
+  }) async {
+    try {
+      final headers = await _buildAuthHeaders();
+      final response = await http
+          .patch(
+            Uri.parse('$apiBaseUrl/admin/cuentas/saldo'),
+            headers: headers,
+            body: jsonEncode({
+              'numeroCuenta': numeroCuenta.trim(),
+              'monto': double.parse(monto.toStringAsFixed(2)),
+              'operacion': operacion.toUpperCase(),
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (await _checkSessionDisplaced(response)) {
+        return ApiResult(
+          success: false,
+          message: 'Sesión finalizada en otro dispositivo.',
+          statusCode: 401,
+          sessionDisplaced: true,
+        );
+      }
+
+      final body = _safeDecode(response.body);
+      if (response.statusCode == 200 && body['codigo'] == 0 && body['data'] != null) {
+        return ApiResult(
+          success: true,
+          message: (body['mensaje'] ?? 'Fondo actualizado exitosamente').toString(),
+          data: AdminUserAccountModel.fromJson(body['data'] as Map<String, dynamic>),
+        );
+      }
+      return ApiResult(
+        success: false,
+        message: _extractErrorMessage(body, response.statusCode),
+        statusCode: response.statusCode,
+      );
+    } catch (_) {
+      return ApiResult(
+        success: false,
+        message: 'No fue posible actualizar el fondo de la cuenta.',
         statusCode: 503,
       );
     }

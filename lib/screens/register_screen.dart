@@ -41,6 +41,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   // Paso 2: Contacto, Empresa y Ocupación
   final _correoCtrl = TextEditingController();
+  final _emailCodeCtrl = TextEditingController();
   final _telefonoCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _ingresoCtrl = TextEditingController();
@@ -50,6 +51,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _telefonoFocus = FocusNode();
   final _empresaFocus = FocusNode();
   final _ingresoFocus = FocusNode();
+  bool _emailCodeSent = false;
+  bool _emailVerified = false;
+  bool _sendingEmailCode = false;
+  bool _verifyingEmailCode = false;
+  String? _emailVerifyFeedback;
+  bool _emailVerifyFeedbackIsError = false;
   CatalogItem? _selectedOcupacion;
   List<CatalogItem> _ocupaciones = [];
 
@@ -74,9 +81,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _calleCtrl = TextEditingController();
   final _numExtCtrl = TextEditingController();
   final _cpCtrl = TextEditingController();
+  final _coloniaManualCtrl = TextEditingController();
   final _cpFocus = FocusNode();
   final _calleFocus = FocusNode();
   final _numExtFocus = FocusNode();
+  bool _loadingPaises = true;
 
   bool _obscurePass = true;
   bool _isLoading = false;
@@ -109,6 +118,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() {
       _paises = paisesList;
       _ocupaciones = ocupacionesList;
+      _loadingPaises = false;
     });
   }
 
@@ -121,13 +131,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _estados = [];
       _municipios = [];
       _colonias = [];
+      _coloniaManualCtrl.clear();
       _loadingEstados = pais != null;
     });
     _estadoFieldKey.currentState?.didChange(null);
     _municipioFieldKey.currentState?.didChange(null);
     _coloniaFieldKey.currentState?.didChange(null);
     if (pais == null) return;
-    final estadosList = await ApiService.getEstados(pais.id);
+    final estadosList = await ApiService.getEstados(
+      pais.id,
+      paisNombre: pais.apiName ?? pais.nombre,
+    );
     if (!mounted) return;
     setState(() {
       _estados = estadosList;
@@ -136,14 +150,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
         _selectedEstado = _estados.first;
         _municipios = const [CatalogItem(id: -1, nombre: 'Otro')];
         _selectedMunicipio = _municipios.first;
-        _colonias = const [CatalogItem(id: -1, nombre: 'Otra')];
-        _selectedColonia = _colonias.first;
       }
     });
     if (pais.isOtro && _selectedEstado != null) {
       _estadoFieldKey.currentState?.didChange(_selectedEstado);
       _municipioFieldKey.currentState?.didChange(_selectedMunicipio);
-      _coloniaFieldKey.currentState?.didChange(_selectedColonia);
+    }
+    if (_cpCtrl.text.trim().length == 5) {
+      _onPostalCodeChanged(_cpCtrl.text.trim());
     }
   }
 
@@ -151,50 +165,70 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() {
       _selectedEstado = estado;
       _selectedMunicipio = null;
-      _selectedColonia = null;
       _municipios = [];
-      _colonias = [];
       _loadingMunicipios = estado != null;
     });
     _municipioFieldKey.currentState?.didChange(null);
-    _coloniaFieldKey.currentState?.didChange(null);
     if (estado == null) return;
-    final municipiosList = await ApiService.getMunicipios(estado.id);
+    final municipiosList = await ApiService.getMunicipios(
+      estado.id,
+      paisNombre: _selectedPais?.apiName ?? _selectedPais?.nombre,
+      estadoNombre: estado.nombre,
+    );
     if (!mounted) return;
     setState(() {
       _municipios = municipiosList;
       _loadingMunicipios = false;
       if (estado.isOtro && _municipios.isNotEmpty) {
         _selectedMunicipio = _municipios.first;
-        _colonias = const [CatalogItem(id: -1, nombre: 'Otra')];
-        _selectedColonia = _colonias.first;
       }
     });
     if (estado.isOtro && _selectedMunicipio != null) {
       _municipioFieldKey.currentState?.didChange(_selectedMunicipio);
-      _coloniaFieldKey.currentState?.didChange(_selectedColonia);
     }
   }
 
-  Future<void> _onMunicipioChanged(CatalogItem? municipio) async {
+  void _onMunicipioChanged(CatalogItem? municipio) {
     setState(() {
       _selectedMunicipio = municipio;
+    });
+  }
+
+  Future<void> _onPostalCodeChanged(String value) async {
+    final cp = value.trim();
+    if (cp.length != 5) {
+      if (_colonias.isNotEmpty || _selectedColonia != null) {
+        setState(() {
+          _colonias = [];
+          _selectedColonia = null;
+          _loadingColonias = false;
+        });
+        _coloniaFieldKey.currentState?.didChange(null);
+      }
+      return;
+    }
+    setState(() {
+      _loadingColonias = true;
       _selectedColonia = null;
       _colonias = [];
-      _loadingColonias = municipio != null;
     });
     _coloniaFieldKey.currentState?.didChange(null);
-    if (municipio == null) return;
-    final coloniasList = await ApiService.getColonias(municipio.id);
-    if (!mounted) return;
+    final iso2 = (_selectedPais?.iso2 != null && _selectedPais!.iso2!.isNotEmpty)
+        ? _selectedPais!.iso2!
+        : 'mx';
+    final coloniasList = await ApiService.getColoniasPorCodigoPostal(
+      codigoPostal: cp,
+      paisIso2: iso2,
+    );
+    if (!mounted || _cpCtrl.text.trim() != cp) return;
     setState(() {
       _colonias = coloniasList;
       _loadingColonias = false;
-      if (municipio.isOtro && _colonias.isNotEmpty) {
+      if (_colonias.length == 1 && _colonias.first.isOtro) {
         _selectedColonia = _colonias.first;
       }
     });
-    if (municipio.isOtro && _selectedColonia != null) {
+    if (_selectedColonia != null) {
       _coloniaFieldKey.currentState?.didChange(_selectedColonia);
     }
   }
@@ -202,12 +236,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void _onColoniaChanged(CatalogItem? colonia) {
     setState(() {
       _selectedColonia = colonia;
-      if (colonia != null &&
-          colonia.codigoPostal != null &&
-          colonia.codigoPostal!.length == 5) {
-        _cpCtrl.text = colonia.codigoPostal!;
-      } else if (colonia != null && colonia.isOtro) {
-        _cpCtrl.clear();
+      if (colonia != null && !colonia.isOtro) {
+        _coloniaManualCtrl.clear();
       }
     });
   }
@@ -221,6 +251,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _curpCtrl.dispose();
     _rfcCtrl.dispose();
     _correoCtrl.dispose();
+    _emailCodeCtrl.dispose();
     _telefonoCtrl.dispose();
     _passwordCtrl.dispose();
     _ingresoCtrl.dispose();
@@ -228,6 +259,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _calleCtrl.dispose();
     _numExtCtrl.dispose();
     _cpCtrl.dispose();
+    _coloniaManualCtrl.dispose();
     _nombreFocus.dispose();
     _segundoNombreFocus.dispose();
     _apellidoPaternoFocus.dispose();
@@ -273,6 +305,66 @@ class _RegisterScreenState extends State<RegisterScreen> {
     });
   }
 
+  Future<void> _sendEmailVerificationCode() async {
+    final emailErr = SecurityValidators.validateEmail(_correoCtrl.text);
+    if (emailErr != null) {
+      setState(() {
+        _emailVerifyFeedback = emailErr.replaceFirst('• ', '');
+        _emailVerifyFeedbackIsError = true;
+      });
+      return;
+    }
+    setState(() {
+      _sendingEmailCode = true;
+      _emailVerifyFeedback = null;
+    });
+    final res = await ApiService.enviarCodigoVerificacionCorreo(_correoCtrl.text);
+    if (!mounted) return;
+    setState(() {
+      _sendingEmailCode = false;
+      if (res.success) {
+        _emailCodeSent = true;
+        _emailVerified = false;
+        _emailVerifyFeedback = 'Código de 6 dígitos enviado a ${_correoCtrl.text.trim()}. Revisa tu bandeja o spam.';
+        _emailVerifyFeedbackIsError = false;
+      } else {
+        _emailVerifyFeedback = res.message;
+        _emailVerifyFeedbackIsError = true;
+      }
+    });
+  }
+
+  Future<void> _verifyEmailCode() async {
+    final code = _emailCodeCtrl.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() {
+        _emailVerifyFeedback = 'Ingresa los 6 dígitos numéricos enviados a tu correo.';
+        _emailVerifyFeedbackIsError = true;
+      });
+      return;
+    }
+    setState(() {
+      _verifyingEmailCode = true;
+      _emailVerifyFeedback = null;
+    });
+    final res = await ApiService.verificarCodigoCorreo(
+      correo: _correoCtrl.text,
+      codigo: code,
+    );
+    if (!mounted) return;
+    setState(() {
+      _verifyingEmailCode = false;
+      if (res.success) {
+        _emailVerified = true;
+        _emailVerifyFeedback = 'Correo electrónico verificado correctamente.';
+        _emailVerifyFeedbackIsError = false;
+      } else {
+        _emailVerifyFeedback = res.message;
+        _emailVerifyFeedbackIsError = true;
+      }
+    });
+  }
+
   void _advanceToStep3() {
     final isFormValid = _step2Key.currentState?.validate() ?? false;
     if (!isFormValid) {
@@ -280,6 +372,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SnackBar(
           content: Text('Por favor corrige tus credenciales y datos de contacto antes de continuar.'),
           backgroundColor: Color(0xFF8B3A3A),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (!_emailVerified) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Debes validar tu correo electrónico con el código de 6 dígitos antes de continuar.'),
+          backgroundColor: Color(0xFF991B1B),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -317,7 +419,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final paisVal = _selectedPais?.nombre ?? '';
     final estadoVal = _selectedEstado?.nombre ?? '';
     final municipioVal = _selectedMunicipio?.nombre ?? '';
-    final coloniaVal = _selectedColonia?.nombre ?? '';
+    final coloniaVal = (_selectedColonia != null && !_selectedColonia!.isOtro)
+        ? _selectedColonia!.nombre
+        : SecurityValidators.sanitize(_coloniaManualCtrl.text);
 
     final payload = {
       'nombre': SecurityValidators.sanitize(_nombreCtrl.text),
@@ -566,7 +670,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Bono de Apertura: \$1,000.00 MXN',
+                            'Apertura Digital: \$0.00 MXN',
                             style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
@@ -575,7 +679,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                           SizedBox(height: 3),
                           Text(
-                            'Saldo inicial acreditado de inmediato en tu cuenta para recargas y pagos.',
+                            'Tu cuenta inicia con fondo en \$0.00 MXN sin comisiones y queda lista para recibir saldo.',
                             style: TextStyle(
                               color: Colors.white70,
                               fontSize: 12,
@@ -843,7 +947,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     LengthLimitingTextInputFormatter(50),
                   ],
                   validator: (v) => SecurityValidators.validatePersonName(v, 'El nombre'),
-                  decoration: _inputDeco('Nombre (mínimo 3 letras) *', Icons.person_outline)
+                  decoration: _inputDeco('Nombre (mínimo 2 letras) *', Icons.person_outline)
                       .copyWith(counterText: ''),
                 ),
                 second: TextFormField(
@@ -880,7 +984,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     LengthLimitingTextInputFormatter(50),
                   ],
                   validator: (v) => SecurityValidators.validatePersonName(v, 'El apellido paterno'),
-                  decoration: _inputDeco('Apellido Paterno (mínimo 3 letras) *', Icons.badge_outlined)
+                  decoration: _inputDeco('Apellido Paterno (mínimo 2 letras) *', Icons.badge_outlined)
                       .copyWith(counterText: ''),
                 ),
                 second: TextFormField(
@@ -894,7 +998,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     LengthLimitingTextInputFormatter(50),
                   ],
                   validator: (v) => SecurityValidators.validatePersonName(v, 'El apellido materno'),
-                  decoration: _inputDeco('Apellido Materno (mínimo 3 letras) *', Icons.badge_outlined)
+                  decoration: _inputDeco('Apellido Materno (mínimo 2 letras) *', Icons.badge_outlined)
                       .copyWith(counterText: ''),
                 ),
               ),
@@ -1000,6 +1104,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 focusNode: _correoFocus,
                 textInputAction: TextInputAction.next,
                 onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
+                onChanged: (_) {
+                  if (_emailVerified || _emailCodeSent) {
+                    setState(() {
+                      _emailVerified = false;
+                      _emailCodeSent = false;
+                      _emailCodeCtrl.clear();
+                      _emailVerifyFeedback = null;
+                    });
+                  }
+                },
                 keyboardType: TextInputType.emailAddress,
                 maxLength: 100,
                 inputFormatters: [
@@ -1010,6 +1124,158 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 decoration: _inputDeco('Correo Electrónico (máximo 100 caracteres) *', Icons.email_outlined)
                     .copyWith(counterText: ''),
               ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: _emailVerified ? const Color(0xFFF0FDF4) : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _emailVerified ? const Color(0xFFBBF7D0) : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _emailVerified
+                                  ? Icons.verified_rounded
+                                  : Icons.mark_email_unread_outlined,
+                              size: 18,
+                              color: _emailVerified
+                                  ? const Color(0xFF166534)
+                                  : const Color(0xFF0F172A),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _emailVerified
+                                  ? 'Correo verificado correctamente'
+                                  : 'Verificación de correo obligatoria',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: _emailVerified
+                                    ? const Color(0xFF166534)
+                                    : const Color(0xFF0F172A),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (!_emailVerified)
+                          FilledButton.icon(
+                            onPressed: _sendingEmailCode ? null : _sendEmailVerificationCode,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF0F172A),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: _sendingEmailCode
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.send_rounded, size: 15),
+                            label: Text(
+                              _sendingEmailCode
+                                  ? 'Enviando...'
+                                  : (_emailCodeSent ? 'Reenviar código' : 'Enviar código'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (_emailCodeSent && !_emailVerified) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _emailCodeCtrl,
+                              keyboardType: TextInputType.number,
+                              maxLength: 6,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                letterSpacing: 6,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                              onSubmitted: (_) => _verifyingEmailCode ? null : _verifyEmailCode(),
+                              decoration: InputDecoration(
+                                counterText: '',
+                                hintText: '000000',
+                                labelText: 'Código de 6 dígitos',
+                                filled: true,
+                                fillColor: Colors.white,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          FilledButton(
+                            onPressed: _verifyingEmailCode ? null : _verifyEmailCode,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF166534),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: _verifyingEmailCode
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Validar',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontWeight: FontWeight.w600),
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (_emailVerifyFeedback != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _emailVerifyFeedback!,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: _emailVerifyFeedbackIsError
+                              ? const Color(0xFF991B1B)
+                              : const Color(0xFF166534),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
               const SizedBox(height: 16),
 
               TextFormField(
@@ -1018,14 +1284,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 textInputAction: TextInputAction.next,
                 onFieldSubmitted: (_) => _telefonoFocus.requestFocus(),
                 obscureText: _obscurePass,
-                maxLength: 13,
+                maxLength: 12,
                 inputFormatters: [
                   FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                  LengthLimitingTextInputFormatter(13),
+                  LengthLimitingTextInputFormatter(12),
                 ],
                 validator: SecurityValidators.validateStrongPassword,
                 decoration: _inputDeco(
-                  'Contraseña Segura (8 a 13 caracteres) *',
+                  'Contraseña Segura (8 a 12 caracteres) *',
                   Icons.lock_outline,
                 ).copyWith(
                   counterText: '',
@@ -1274,12 +1540,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 isNarrow: isNarrow,
                 first: _buildSearchableCatalogField(
                   fieldKey: _paisFieldKey,
-                  label: 'País *',
+                  label: _loadingPaises ? 'Cargando países...' : 'País *',
                   hint: 'Buscar país...',
                   icon: Icons.public_outlined,
                   items: _paises,
                   selected: _selectedPais,
-                  enabled: true,
+                  enabled: !_loadingPaises,
                   onSelected: _onPaisChanged,
                   validator: (v) => v == null ? '• Selecciona un país' : null,
                 ),
@@ -1303,41 +1569,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 isNarrow: isNarrow,
                 first: _buildSearchableCatalogField(
                   fieldKey: _municipioFieldKey,
-                  label: _loadingMunicipios ? 'Cargando municipios...' : 'Municipio o Alcaldía *',
+                  label: _loadingMunicipios ? 'Cargando municipios/ciudades...' : 'Municipio o Ciudad *',
                   hint: _selectedEstado == null
                       ? 'Selecciona primero un estado'
-                      : 'Buscar municipio o alcaldía...',
+                      : 'Buscar municipio o ciudad...',
                   icon: Icons.location_city_outlined,
                   items: _municipios,
                   selected: _selectedMunicipio,
                   enabled: _selectedEstado != null && !_loadingMunicipios,
                   onSelected: _onMunicipioChanged,
-                  validator: (v) => v == null ? '• Selecciona un municipio o alcaldía' : null,
+                  validator: (v) => v == null ? '• Selecciona un municipio o ciudad' : null,
                 ),
-                second: _buildSearchableCatalogField(
-                  fieldKey: _coloniaFieldKey,
-                  label: _loadingColonias ? 'Cargando colonias...' : 'Colonia o Comunidad *',
-                  hint: _selectedMunicipio == null
-                      ? 'Selecciona primero un municipio'
-                      : 'Buscar colonia o comunidad...',
-                  icon: Icons.holiday_village_outlined,
-                  items: _colonias,
-                  selected: _selectedColonia,
-                  enabled: _selectedMunicipio != null && !_loadingColonias,
-                  showPostalCode: true,
-                  onSelected: _onColoniaChanged,
-                  validator: (v) => v == null ? '• Selecciona una colonia o comunidad' : null,
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              _responsivePair(
-                isNarrow: isNarrow,
-                first: TextFormField(
+                second: TextFormField(
                   controller: _cpCtrl,
                   focusNode: _cpFocus,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => _calleFocus.requestFocus(),
+                  onChanged: _onPostalCodeChanged,
                   keyboardType: TextInputType.number,
                   maxLength: 5,
                   inputFormatters: [
@@ -1346,8 +1594,55 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ],
                   validator: SecurityValidators.validatePostalCode,
                   decoration: _inputDeco('Código Postal (5 dígitos) *', Icons.markunread_mailbox_outlined)
-                      .copyWith(counterText: ''),
+                      .copyWith(
+                        counterText: '',
+                        helperText: 'Al ingresar los 5 dígitos se buscan las colonias automáticamente.',
+                      ),
                 ),
+              ),
+              const SizedBox(height: 16),
+
+              _responsivePair(
+                isNarrow: isNarrow,
+                first: (_colonias.isNotEmpty && !(_colonias.length == 1 && _colonias.first.isOtro))
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildSearchableCatalogField(
+                            fieldKey: _coloniaFieldKey,
+                            label: _loadingColonias ? 'Buscando colonias...' : 'Colonia o Comunidad *',
+                            hint: 'Buscar colonia o comunidad...',
+                            icon: Icons.holiday_village_outlined,
+                            items: _colonias,
+                            selected: _selectedColonia,
+                            enabled: !_loadingColonias,
+                            showPostalCode: true,
+                            onSelected: _onColoniaChanged,
+                            validator: (v) => v == null ? '• Selecciona una colonia o comunidad' : null,
+                          ),
+                          if (_selectedColonia != null && _selectedColonia!.isOtro) ...[
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _coloniaManualCtrl,
+                              maxLength: 100,
+                              inputFormatters: [LengthLimitingTextInputFormatter(100)],
+                              validator: (v) => SecurityValidators.validateSafeText(v, 'La colonia', min: 2, max: 100),
+                              decoration: _inputDeco('Escribe tu Colonia o Comunidad *', Icons.edit_location_alt_outlined)
+                                  .copyWith(counterText: ''),
+                            ),
+                          ],
+                        ],
+                      )
+                    : TextFormField(
+                        controller: _coloniaManualCtrl,
+                        maxLength: 100,
+                        inputFormatters: [LengthLimitingTextInputFormatter(100)],
+                        validator: (v) => SecurityValidators.validateSafeText(v, 'La colonia', min: 2, max: 100),
+                        decoration: _inputDeco(
+                          _loadingColonias ? 'Buscando colonias...' : 'Colonia o Comunidad *',
+                          Icons.holiday_village_outlined,
+                        ).copyWith(counterText: ''),
+                      ),
                 second: TextFormField(
                   controller: _calleCtrl,
                   focusNode: _calleFocus,

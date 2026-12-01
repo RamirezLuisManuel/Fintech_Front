@@ -13,6 +13,7 @@ import 'login_screen.dart';
 import 'product_detail_screen.dart';
 import 'purchase_dialog.dart';
 import 'transaction_detail_screen.dart';
+import '../widgets/admin_panel_view.dart';
 import '../widgets/monograma.dart';
 
 class HomeShellScreen extends StatefulWidget {
@@ -440,32 +441,40 @@ class _HomeShellScreenState extends State<HomeShellScreen>
         bottomNavigationBar: isWide
             ? null
             : NavigationBar(
-                selectedIndex: _selectedIndex,
+                selectedIndex: (_profile?.isAdmin ?? false)
+                    ? _selectedIndex
+                    : (_selectedIndex > 3 ? 0 : _selectedIndex),
                 onDestinationSelected: (idx) {
                   ApiService.recordUserActivity();
                   setState(() => _selectedIndex = idx);
                 },
-                destinations: const [
-                  NavigationDestination(
+                destinations: [
+                  const NavigationDestination(
                     icon: Icon(Icons.dashboard_outlined),
                     selectedIcon: Icon(Icons.dashboard_rounded),
                     label: 'Resumen',
                   ),
-                  NavigationDestination(
+                  const NavigationDestination(
                     icon: Icon(Icons.storefront_outlined),
                     selectedIcon: Icon(Icons.storefront_rounded),
                     label: 'Catálogo',
                   ),
-                  NavigationDestination(
+                  const NavigationDestination(
                     icon: Icon(Icons.receipt_long_outlined),
                     selectedIcon: Icon(Icons.receipt_long_rounded),
                     label: 'Historial',
                   ),
-                  NavigationDestination(
+                  const NavigationDestination(
                     icon: Icon(Icons.shield_outlined),
                     selectedIcon: Icon(Icons.shield_rounded),
                     label: 'Seguridad',
                   ),
+                  if (_profile?.isAdmin ?? false)
+                    const NavigationDestination(
+                      icon: Icon(Icons.admin_panel_settings_outlined),
+                      selectedIcon: Icon(Icons.admin_panel_settings_rounded),
+                      label: 'Admin',
+                    ),
                 ],
               ),
       ),
@@ -524,6 +533,10 @@ class _HomeShellScreenState extends State<HomeShellScreen>
           _sidebarItem(2, Icons.receipt_long_rounded, 'Historial de Compras'),
           const SizedBox(height: 8),
           _sidebarItem(3, Icons.shield_rounded, 'Seguridad y Perfil'),
+          if (_profile?.isAdmin ?? false) ...[
+            const SizedBox(height: 8),
+            _sidebarItem(4, Icons.admin_panel_settings_rounded, 'Panel Administrador'),
+          ],
           const Spacer(),
           Container(
             padding: const EdgeInsets.all(14),
@@ -626,7 +639,9 @@ class _HomeShellScreenState extends State<HomeShellScreen>
       'Catálogo Oficial de Servicios y Productos GestoPago',
       'Historial de Compras y Comprobantes',
       'Seguridad 2FA, Administración de Sesión y Perfil',
+      'Panel de Administración y Gestión de Fondos',
     ];
+    final safeIdx = _selectedIndex < titles.length ? _selectedIndex : 0;
     return Container(
       height: 70,
       padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -639,7 +654,7 @@ class _HomeShellScreenState extends State<HomeShellScreen>
         children: [
           Expanded(
             child: Text(
-              titles[_selectedIndex],
+              titles[safeIdx],
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 18,
@@ -711,6 +726,10 @@ class _HomeShellScreenState extends State<HomeShellScreen>
         return _buildHistoryTab();
       case 3:
         return _buildSecurityAndProfileTab();
+      case 4:
+        return (_profile?.isAdmin ?? false)
+            ? AdminPanelView(onBalanceUpdated: _fetchProfile)
+            : _buildOverviewTab();
       default:
         return _buildOverviewTab();
     }
@@ -2523,13 +2542,13 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                               child: TextField(
                                 controller: passNuevaCtrl,
                                 obscureText: _obscurePassNueva,
-                                maxLength: 13,
+                                maxLength: 12,
                                 inputFormatters: [
                                   FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                                  LengthLimitingTextInputFormatter(13),
+                                  LengthLimitingTextInputFormatter(12),
                                 ],
                                 decoration: InputDecoration(
-                                  labelText: 'Nueva Contraseña (8-13)',
+                                  labelText: 'Nueva Contraseña (8-12)',
                                   counterText: '',
                                   filled: true,
                                   fillColor: const Color(0xFFF8FAFC),
@@ -2553,10 +2572,10 @@ class _HomeShellScreenState extends State<HomeShellScreen>
                               child: TextField(
                                 controller: passConfirmCtrl,
                                 obscureText: _obscurePassConfirm,
-                                maxLength: 13,
+                                maxLength: 12,
                                 inputFormatters: [
                                   FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                                  LengthLimitingTextInputFormatter(13),
+                                  LengthLimitingTextInputFormatter(12),
                                 ],
                                 decoration: InputDecoration(
                                   labelText: 'Confirmar Contraseña',

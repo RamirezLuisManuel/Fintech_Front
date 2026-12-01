@@ -79,7 +79,7 @@ class SecurityValidators {
     return null;
   }
 
-  /// Valida contraseña fuerte para registro / cambio de contraseña (8 a 13 caracteres)
+  /// Valida contraseña fuerte para registro / cambio de contraseña (8 a 12 caracteres)
   static String? validateStrongPassword(String? value) {
     if (value == null || value.isEmpty) {
       return '• La contraseña es obligatoria';
@@ -94,8 +94,8 @@ class SecurityValidators {
     if (value.length < 8) {
       missing.add('Mínimo 8 caracteres');
     }
-    if (value.length > 13) {
-      missing.add('Máximo 13 caracteres');
+    if (value.length > 12) {
+      missing.add('Máximo 12 caracteres');
     }
     if (!RegExp(r'[A-Z]').hasMatch(value)) {
       missing.add('Al menos una letra mayúscula');
@@ -187,7 +187,7 @@ class SecurityValidators {
     return null;
   }
 
-  /// Valida nombres y apellidos (inicia con mayúscula, sin espacios, mínimo 3 y máximo 50 caracteres)
+  /// Valida nombres y apellidos (inicia con mayúscula, sin espacios, mínimo 2 y máximo 50 caracteres)
   static String? validatePersonName(String? value, String fieldLabel, {bool required = true}) {
     if (value == null || value.isEmpty) {
       return required ? '• $fieldLabel es obligatorio' : null;
@@ -198,8 +198,8 @@ class SecurityValidators {
     if (!RegExp(r'^[A-ZÁÉÍÓÚÑ]').hasMatch(value)) {
       return '• $fieldLabel debe iniciar con letra mayúscula';
     }
-    if (value.length < 3 || value.length > 50) {
-      return '• $fieldLabel debe tener entre 3 y 50 caracteres';
+    if (value.length < 2 || value.length > 50) {
+      return '• $fieldLabel debe tener entre 2 y 50 caracteres';
     }
     if (!RegExp(r'^[A-ZÁÉÍÓÚÑ][a-zA-ZÁÉÍÓÚáéíóúÑñ]*$').hasMatch(value)) {
       return '• $fieldLabel solo puede contener letras';

@@ -36,6 +36,7 @@ class CuentaModel {
 class UserProfileModel {
   final int usuarioId;
   final int clienteId;
+  final String rol;
   final String nombreCompleto;
   final String correo;
   final String telefonoMovil;
@@ -46,6 +47,7 @@ class UserProfileModel {
   UserProfileModel({
     required this.usuarioId,
     required this.clienteId,
+    this.rol = 'CLIENTE',
     required this.nombreCompleto,
     required this.correo,
     required this.telefonoMovil,
@@ -53,6 +55,8 @@ class UserProfileModel {
     required this.curp,
     required this.cuentas,
   });
+
+  bool get isAdmin => rol.trim().toUpperCase() == 'ADMIN';
 
   factory UserProfileModel.fromJson(Map<String, dynamic> json) {
     final rawCuentas = json['cuentas'] as List<dynamic>? ?? [];
@@ -69,6 +73,7 @@ class UserProfileModel {
     return UserProfileModel(
       usuarioId: (json['usuarioId'] as num?)?.toInt() ?? 0,
       clienteId: (json['clienteId'] as num?)?.toInt() ?? 0,
+      rol: (json['rol'] ?? 'CLIENTE').toString(),
       nombreCompleto: fullName,
       correo: (json['correo'] ?? '').toString(),
       telefonoMovil: (json['telefonoMovil'] ?? '').toString(),
@@ -78,6 +83,54 @@ class UserProfileModel {
           .whereType<Map<String, dynamic>>()
           .map(CuentaModel.fromJson)
           .toList(),
+    );
+  }
+}
+
+class AdminUserAccountModel {
+  final int usuarioId;
+  final int clienteId;
+  final String nombreCompleto;
+  final String correo;
+  final String rol;
+  final bool activo;
+  final int cuentaId;
+  final String numeroCuenta;
+  final double saldo;
+  final double saldoRetenido;
+  final double saldoDisponible;
+
+  AdminUserAccountModel({
+    required this.usuarioId,
+    required this.clienteId,
+    required this.nombreCompleto,
+    required this.correo,
+    required this.rol,
+    required this.activo,
+    required this.cuentaId,
+    required this.numeroCuenta,
+    required this.saldo,
+    required this.saldoRetenido,
+    required this.saldoDisponible,
+  });
+
+  factory AdminUserAccountModel.fromJson(Map<String, dynamic> json) {
+    final saldoVal = (json['saldo'] as num?)?.toDouble() ?? 0.0;
+    final retenidoVal = (json['saldoRetenido'] as num?)?.toDouble() ?? 0.0;
+    final dispVal =
+        (json['saldoDisponible'] as num?)?.toDouble() ?? (saldoVal - retenidoVal);
+    return AdminUserAccountModel(
+      usuarioId: (json['usuarioId'] as num?)?.toInt() ?? 0,
+      clienteId: (json['clienteId'] as num?)?.toInt() ?? 0,
+      nombreCompleto: (json['nombreCompleto'] ?? 'Sin nombre').toString(),
+      correo: (json['correo'] ?? '').toString(),
+      rol: (json['rol'] ?? 'CLIENTE').toString().toUpperCase(),
+      activo: json['activo'] != false,
+      cuentaId: (json['cuentaId'] as num?)?.toInt() ?? 0,
+      numeroCuenta: (json['numeroCuenta'] ?? '').toString(),
+      saldo: saldoVal,
+      saldoRetenido: retenidoVal,
+      saldoDisponible: dispVal,
     );
   }
 }
