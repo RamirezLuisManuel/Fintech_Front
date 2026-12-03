@@ -108,6 +108,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     'Diciembre',
   ];
 
+  static const List<String> _incomePresets = [
+    '1,000',
+    '1,500',
+    '3,000',
+    '5,000',
+    '8,000',
+    '10,000',
+    '15,000',
+    '25,000',
+    '50,000',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -1491,6 +1503,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _advanceToStep3(),
+                  onChanged: (_) => setState(() {}),
                   enabled: _selectedOcupacion != null,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   maxLength: 15,
@@ -1533,10 +1546,100 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     counterText: '',
                     hintText: _selectedOcupacion == null
                         ? 'Selecciona primero una ocupación'
-                        : 'Ej. 15,000',
+                        : 'Selecciona del tabulador o digita tu monto',
                   ),
                 ),
               ),
+              if (_selectedOcupacion != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.payments_outlined, size: 16, color: Color(0xFF475569)),
+                          SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Tabulador de ingreso mensual (selecciona o digita uno propio):',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF334155),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ..._incomePresets.map((preset) {
+                            final currentClean = _ingresoCtrl.text.replaceAll(',', '').trim();
+                            final presetClean = preset.replaceAll(',', '');
+                            final isSelected = currentClean == presetClean;
+                            return ChoiceChip(
+                              label: Text(
+                                '\$$preset',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: isSelected
+                                      ? const Color(0xFF166534)
+                                      : const Color(0xFF334155),
+                                ),
+                              ),
+                              selected: isSelected,
+                              selectedColor: const Color(0xFFDCFCE7),
+                              backgroundColor: Colors.white,
+                              checkmarkColor: const Color(0xFF166534),
+                              side: BorderSide(
+                                color: isSelected
+                                    ? const Color(0xFF86EFAC)
+                                    : const Color(0xFFCBD5E1),
+                              ),
+                              onSelected: (_) {
+                                setState(() {
+                                  _ingresoCtrl.text = preset;
+                                  _ingresoCtrl.selection = TextSelection.collapsed(
+                                    offset: preset.length,
+                                  );
+                                });
+                              },
+                            );
+                          }),
+                          ActionChip(
+                            avatar: const Icon(Icons.edit_outlined, size: 15, color: Color(0xFF1E3A8A)),
+                            label: const Text(
+                              'Otro (digitar)',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF1E3A8A),
+                              ),
+                            ),
+                            backgroundColor: const Color(0xFFEFF6FF),
+                            side: const BorderSide(color: Color(0xFFBFDBFE)),
+                            onPressed: () {
+                              setState(() => _ingresoCtrl.clear());
+                              _ingresoFocus.requestFocus();
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 28),
               if (isNarrow) ...[

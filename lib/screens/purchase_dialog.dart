@@ -592,6 +592,10 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
     final isCommError = result.message.startsWith('ERROR_COMUNICACION') ||
         result.statusCode == 503 ||
         result.statusCode == 504;
+    final lowerMsg = result.message.toLowerCase();
+    final isInsufficientFunds = tx == null &&
+        (result.statusCode == 409 ||
+            (lowerMsg.contains('saldo') && lowerMsg.contains('insuficiente')));
 
     Color headerColor;
     IconData headerIcon;
@@ -615,25 +619,43 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
       headerIcon = Icons.wifi_off_rounded;
       statusTitle = 'Error de Comunicación';
       statusSubtitle = result.message.replaceAll('ERROR_COMUNICACION: ', '');
+    } else if (isInsufficientFunds) {
+      headerColor = const Color(0xFF991B1B);
+      headerIcon = Icons.account_balance_wallet_outlined;
+      statusTitle = 'Saldo Insuficiente';
+      statusSubtitle =
+          'Tu cuenta no dispone de fondos suficientes para completar esta compra.';
     } else {
       headerColor = const Color(0xFF991B1B);
       headerIcon = Icons.cancel_rounded;
-      statusTitle = 'Compra Fallida';
+      statusTitle = 'Compra Rechazada';
       statusSubtitle = tx?.providerMessage ?? result.message;
     }
 
     final isFailed = (tx != null && tx.isFailed) || (tx == null && !result.success);
     String? errorCode = tx?.providerCode;
     if (isFailed && (errorCode == null || errorCode.isEmpty)) {
-      final codeMatch =
-          RegExp(r'(?:c[oó]digo|code|error)\s*[:#-]?\s*(\d{2,4})', caseSensitive: false)
-              .firstMatch(result.message);
-      errorCode = codeMatch?.group(1) ??
-          (result.statusCode >= 400 ? 'HTTP ${result.statusCode}' : 'ERROR');
+      if (isInsufficientFunds) {
+        errorCode = 'Saldo insuficiente';
+      } else if (isCommError) {
+        errorCode = 'Sin comunicación';
+      } else if (result.statusCode == 401) {
+        errorCode = 'Autorización inválida';
+      } else {
+        final codeMatch =
+            RegExp(r'(?:c[oó]digo|code|error)\s*[:#-]?\s*(\d{2,4})', caseSensitive: false)
+                .firstMatch(result.message);
+        errorCode = codeMatch?.group(1) ?? 'Operación rechazada';
+      }
     }
     final errorReason = (tx?.providerMessage != null && tx!.providerMessage!.isNotEmpty)
         ? tx.providerMessage!
-        : result.message.replaceAll('ERROR_COMUNICACION: ', '');
+        : (isInsufficientFunds
+            ? 'Saldo disponible insuficiente para cubrir ${CurrencyFormatter.format(_executedMonto, withMxn: true)}. Fondea tu cuenta e intenta nuevamente.'
+            : result.message.replaceAll('ERROR_COMUNICACION: ', ''));
+    final productLegend = (tx?.legend != null && tx!.legend!.trim().isNotEmpty)
+        ? tx.legend!.trim()
+        : product.descripcionDetallada;
 
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -733,15 +755,16 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
                   _receiptRow('Teléfono / Referencia', _executedDestino),
                 if (isFailed) ...[
                   const Divider(height: 24, color: Color(0xFFE2E8F0)),
-                  _receiptRow('Código de Error', errorCode ?? 'N/A', bold: true),
-                  _receiptRow('Motivo del Error', errorReason),
+                  _receiptRow('Causa / Código', errorCode ?? 'Operación rechazada', bold: true),
+                  _receiptRow('Motivo', errorReason),
                 ],
                 if (tx != null) ...[
                   const Divider(height: 24, color: Color(0xFFE2E8F0)),
                   _receiptRow('Estado Oficial', tx.estadoLabel),
                   _receiptRow('Folio UPC', tx.upc),
                   if (tx.providerAuthorization != null &&
-                      tx.providerAuthorization!.isNotEmpty)
+                      tx.providerAuthorization!.isNotEmpty &&
+                      tx.providerAuthorization != '-1')
                     _receiptRow('Autorización Proveedor', tx.providerAuthorization!, bold: true),
                   if (tx.providerTransactionId != null &&
                       tx.providerTransactionId!.isNotEmpty)
@@ -749,6 +772,40 @@ class _PurchaseDialogState extends State<PurchaseDialog> {
                   if (tx.pin != null && tx.pin!.isNotEmpty)
                     _receiptRow('PIN / Código Entregado', tx.pin!, bold: true),
                   _receiptRow('Fecha y Hora', tx.formattedDate),
+                ],
+                if (productLegend.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'LEYENDA DEL PRODUCTO',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.9,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        SelectableText(
+                          productLegend,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF334155),
+                            height: 1.45,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
                 const SizedBox(height: 24),
                 SizedBox(

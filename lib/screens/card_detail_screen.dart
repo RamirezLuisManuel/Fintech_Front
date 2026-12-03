@@ -390,60 +390,147 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: pagedTxs.length,
-                            separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                            separatorBuilder: (_, _) => const SizedBox(height: 12),
                             itemBuilder: (context, idx) {
                               final tx = pagedTxs[idx];
                               final statusColor = tx.isSucceeded
                                   ? const Color(0xFF166534)
                                   : (tx.isFailed ? const Color(0xFF991B1B) : const Color(0xFFB45309));
-                              return ListTile(
-                                contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                                leading: CircleAvatar(
-                                  backgroundColor: statusColor.withValues(alpha: 0.12),
-                                  child: Icon(
-                                    tx.isSucceeded
-                                        ? Icons.check_circle_outline_rounded
-                                        : (tx.isFailed ? Icons.cancel_outlined : Icons.hourglass_top_rounded),
-                                    color: statusColor,
-                                    size: 20,
-                                  ),
+                              final statusBg = tx.isSucceeded
+                                  ? const Color(0xFFDCFCE7)
+                                  : (tx.isFailed ? const Color(0xFFFEE2E2) : const Color(0xFFFEF3C7));
+                              return Container(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
                                 ),
-                                title: Text(
-                                  tx.displayTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${tx.estadoLabel} • ${tx.formattedDate}',
-                                  style: TextStyle(fontSize: 12, color: statusColor),
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      CurrencyFormatter.format(tx.monto, withMxn: true),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14,
-                                        color: Color(0xFF0F172A),
+                                clipBehavior: Clip.antiAlias,
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: () {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => TransactionDetailScreen(transaction: tx),
+                                        ),
+                                      );
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          Row(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              CircleAvatar(
+                                                radius: 19,
+                                                backgroundColor: statusBg,
+                                                child: Icon(
+                                                  tx.isSucceeded
+                                                      ? Icons.check_circle_outline_rounded
+                                                      : (tx.isFailed
+                                                          ? Icons.cancel_outlined
+                                                          : Icons.hourglass_top_rounded),
+                                                  color: statusColor,
+                                                  size: 20,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      tx.displayTitle,
+                                                      maxLines: 2,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontWeight: FontWeight.w700,
+                                                        fontSize: 14,
+                                                        height: 1.25,
+                                                        color: Color(0xFF0F172A),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 5),
+                                                    Wrap(
+                                                      spacing: 8,
+                                                      runSpacing: 4,
+                                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                                      children: [
+                                                        Container(
+                                                          padding: const EdgeInsets.symmetric(
+                                                            horizontal: 8,
+                                                            vertical: 2,
+                                                          ),
+                                                          decoration: BoxDecoration(
+                                                            color: statusBg,
+                                                            borderRadius: BorderRadius.circular(999),
+                                                          ),
+                                                          child: Text(
+                                                            tx.estadoLabel,
+                                                            style: TextStyle(
+                                                              fontSize: 11,
+                                                              fontWeight: FontWeight.w700,
+                                                              color: statusColor,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        Text(
+                                                          tx.formattedDate,
+                                                          style: const TextStyle(
+                                                            fontSize: 11.5,
+                                                            color: Color(0xFF64748B),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 10),
+                                          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(
+                                                CurrencyFormatter.format(tx.monto, withMxn: true),
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 15,
+                                                  color: Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                              const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    'Ver detalle',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: Color(0xFF334155),
+                                                    ),
+                                                  ),
+                                                  SizedBox(width: 2),
+                                                  Icon(
+                                                    Icons.chevron_right_rounded,
+                                                    size: 16,
+                                                    color: Color(0xFF64748B),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
-                                    const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8)),
-                                  ],
+                                  ),
                                 ),
-                                onTap: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => TransactionDetailScreen(transaction: tx),
-                                    ),
-                                  );
-                                },
                               );
                             },
                           ),

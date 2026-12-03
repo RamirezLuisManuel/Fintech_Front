@@ -375,13 +375,28 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(color: const Color(0xFFE2E8F0)),
                                   ),
-                                  child: SelectableText(
-                                    tx.legend!.trim(),
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: Color(0xFF475569),
-                                      height: 1.45,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'LEYENDA DEL PRODUCTO',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.9,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      SelectableText(
+                                        tx.legend!.trim(),
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: Color(0xFF334155),
+                                          height: 1.45,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
