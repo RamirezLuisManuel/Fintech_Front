@@ -62,6 +62,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _emailVerifyFeedbackIsError = false;
   CatalogItem? _selectedOcupacion;
   List<CatalogItem> _ocupaciones = [];
+  String? _selectedIncomeOption;
 
   // Paso 3: Domicilio Oficial (Catálogos Relacionales en Cascada)
   final _ocupacionFieldKey = GlobalKey<FormFieldState<CatalogItem>>();
@@ -1481,6 +1482,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     setState(() {
                       _selectedOcupacion = v;
                       if (v == null) {
+                        _selectedIncomeOption = null;
                         _ingresoCtrl.clear();
                       }
                     });
@@ -1497,43 +1499,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     return null;
                   },
                 ),
-                second: TextFormField(
-                  controller: _ingresoCtrl,
-                  focusNode: _ingresoFocus,
+                second: DropdownButtonFormField<String>(
+                  initialValue: _selectedIncomeOption,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _advanceToStep3(),
-                  onChanged: (_) => setState(() {}),
-                  enabled: _selectedOcupacion != null,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  maxLength: 15,
-                  inputFormatters: [
-                    _ThousandsSeparatorInputFormatter(),
-                    LengthLimitingTextInputFormatter(15),
-                  ],
-                  validator: (v) {
-                    final tieneEmpresa = _empresaCtrl.text.trim().isNotEmpty;
-                    final tieneOcupacion = _selectedOcupacion != null;
-                    final esEstudiante =
-                        _selectedOcupacion?.nombre.toLowerCase() == 'estudiante';
-                    final requiereIngreso =
-                        (tieneOcupacion && !esEstudiante) || (tieneEmpresa && !esEstudiante);
-                    final raw = (v ?? '').replaceAll(',', '').trim();
-                    if (tieneEmpresa && !tieneOcupacion) {
-                      return '• Primero selecciona tu ocupación antes del ingreso';
-                    }
-                    if (requiereIngreso) {
-                      if (raw.isEmpty) {
-                        return '• Para esta ocupación el ingreso mensual es obligatorio';
-                      }
-                      return SecurityValidators.validateAmount(v);
-                    }
-                    if (raw.isEmpty) return null;
-                    if (!tieneOcupacion) {
-                      return '• Selecciona una ocupación para registrar ingresos';
-                    }
-                    return SecurityValidators.validateAmount(v);
-                  },
+                  isExpanded: true,
                   decoration: _inputDeco(
                     ((_selectedOcupacion != null &&
                                 _selectedOcupacion!.nombre.toLowerCase() != 'estudiante') ||
@@ -1543,100 +1512,83 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         : 'Ingreso Mensual Estimado (opcional)',
                     Icons.attach_money,
                   ).copyWith(
-                    counterText: '',
                     hintText: _selectedOcupacion == null
                         ? 'Selecciona primero una ocupación'
-                        : 'Selecciona del tabulador o digita tu monto',
+                        : 'Selecciona un ingreso o "Otro"',
                   ),
+                  items: [
+                    ..._incomePresets.map(
+                      (preset) => DropdownMenuItem<String>(
+                        value: preset,
+                        child: Text('\$$preset MXN'),
+                      ),
+                    ),
+                    const DropdownMenuItem<String>(
+                      value: 'OTRO',
+                      child: Text('Otro (digitar monto propio)'),
+                    ),
+                  ],
+                  onChanged: _selectedOcupacion == null
+                      ? null
+                      : (val) {
+                          setState(() {
+                            _selectedIncomeOption = val;
+                            if (val == null || val == 'OTRO') {
+                              _ingresoCtrl.clear();
+                            } else {
+                              _ingresoCtrl.text = val;
+                            }
+                          });
+                          if (val == 'OTRO') {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted) _ingresoFocus.requestFocus();
+                            });
+                          }
+                        },
+                  validator: (val) {
+                    final tieneEmpresa = _empresaCtrl.text.trim().isNotEmpty;
+                    final tieneOcupacion = _selectedOcupacion != null;
+                    final esEstudiante =
+                        _selectedOcupacion?.nombre.toLowerCase() == 'estudiante';
+                    final requiereIngreso =
+                        (tieneOcupacion && !esEstudiante) || (tieneEmpresa && !esEstudiante);
+                    if (tieneEmpresa && !tieneOcupacion) {
+                      return '• Primero selecciona tu ocupación antes del ingreso';
+                    }
+                    if (requiereIngreso && (val == null || val.isEmpty)) {
+                      return '• Para esta ocupación el ingreso mensual es obligatorio';
+                    }
+                    return null;
+                  },
                 ),
               ),
-              if (_selectedOcupacion != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.payments_outlined, size: 16, color: Color(0xFF475569)),
-                          SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'Tabulador de ingreso mensual (selecciona o digita uno propio):',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF334155),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ..._incomePresets.map((preset) {
-                            final currentClean = _ingresoCtrl.text.replaceAll(',', '').trim();
-                            final presetClean = preset.replaceAll(',', '');
-                            final isSelected = currentClean == presetClean;
-                            return ChoiceChip(
-                              label: Text(
-                                '\$$preset',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: isSelected
-                                      ? const Color(0xFF166534)
-                                      : const Color(0xFF334155),
-                                ),
-                              ),
-                              selected: isSelected,
-                              selectedColor: const Color(0xFFDCFCE7),
-                              backgroundColor: Colors.white,
-                              checkmarkColor: const Color(0xFF166534),
-                              side: BorderSide(
-                                color: isSelected
-                                    ? const Color(0xFF86EFAC)
-                                    : const Color(0xFFCBD5E1),
-                              ),
-                              onSelected: (_) {
-                                setState(() {
-                                  _ingresoCtrl.text = preset;
-                                  _ingresoCtrl.selection = TextSelection.collapsed(
-                                    offset: preset.length,
-                                  );
-                                });
-                              },
-                            );
-                          }),
-                          ActionChip(
-                            avatar: const Icon(Icons.edit_outlined, size: 15, color: Color(0xFF1E3A8A)),
-                            label: const Text(
-                              'Otro (digitar)',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF1E3A8A),
-                              ),
-                            ),
-                            backgroundColor: const Color(0xFFEFF6FF),
-                            side: const BorderSide(color: Color(0xFFBFDBFE)),
-                            onPressed: () {
-                              setState(() => _ingresoCtrl.clear());
-                              _ingresoFocus.requestFocus();
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
+              if (_selectedOcupacion != null && _selectedIncomeOption == 'OTRO') ...[
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _ingresoCtrl,
+                  focusNode: _ingresoFocus,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _advanceToStep3(),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  maxLength: 15,
+                  inputFormatters: [
+                    _ThousandsSeparatorInputFormatter(),
+                    LengthLimitingTextInputFormatter(15),
+                  ],
+                  validator: (v) {
+                    final raw = (v ?? '').replaceAll(',', '').trim();
+                    if (raw.isEmpty) {
+                      return '• Digita tu ingreso mensual estimado';
+                    }
+                    return SecurityValidators.validateAmount(v);
+                  },
+                  decoration: _inputDeco(
+                    'Especifica tu Ingreso Mensual (MXN) *',
+                    Icons.edit_outlined,
+                  ).copyWith(
+                    counterText: '',
+                    hintText: 'Ej. 12,500',
                   ),
                 ),
               ],
